@@ -1,0 +1,653 @@
+-- =====================================================================
+-- IDSS Pedagoško vodstvo — 002 RPC (idss_pv_* funkcije)
+-- Sve operacije klijenta idu kroz ove funkcije. Svaka provjerava
+-- identitet i ulogu (lider.trenutna_uloga()). Odgovor: jsonb {ok, kod, poruka, ...}.
+-- =====================================================================
+
+create or replace function lider.idss_pv_profil()
+returns jsonb language plpgsql stable security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_p lider.profili%rowtype;
+  v_postavke jsonb;
+  v_kpi jsonb;
+begin
+  if v_rola is null then
+    return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Račun nema profil ili nije aktivan.');
+  end if;
+  select * into v_p from lider.profili where id = auth.uid();
+  select coalesce(jsonb_object_agg(kljuc, vrijednost), '{}'::jsonb) into v_postavke from lider.postavke;
+  select coalesce(jsonb_agg(jsonb_build_object('kod', kod, 'ustanova', ustanova, 'naziv', naziv, 'jedinica', jedinica,
+                                               'cilj', cilj, 'formula', formula, 'izvor', izvor) order by kod, ustanova), '[]'::jsonb)
+    into v_kpi from lider.kpi_definicije where aktivan;
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', '',
+    'profil', jsonb_build_object('ime', v_p.ime, 'uloga', v_p.uloga, 'datum_pocetka', v_p.datum_pocetka),
+    'postavke', v_postavke, 'kpi_definicije', v_kpi);
+end $$;
+
+-- ---------- Dashboard ----------
+create or replace function lider.idss_pv_pocetna(p_godina int, p_mjesec int)
+returns jsonb language plpgsql stable security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_izv lider.izvjestaji%rowtype;
+  v_rez jsonb;
+begin
+  if v_rola is null then
+    return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.');
+  end if;
+  if p_godina is null or p_mjesec is null or p_mjesec not between 1 and 12 then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Neispravan period.');
+  end if;
+  select * into v_izv from lider.izvjestaji where godina = p_godina and mjesec = p_mjesec;
+
+  select jsonb_build_object(
+    'izvjestaj', case when v_izv.id is null then null else jsonb_build_object(
+      'status', v_izv.status, 'rok_podnosenja', v_izv.rok_podnosenja, 'rok_dopune', v_izv.rok_dopune,
+      'na_vrijeme', v_izv.na_vrijeme, 'ciklus', v_izv.ciklus, 'revizija', v_izv.revizija,
+      'direktor_napomena', v_izv.direktor_napomena) end,
+    'aktivnosti', (select jsonb_build_object(
+        'IDSS_plan', count(*) filter (where ustanova = 'IDSS' and planirano),
+        'IDSS_real', count(*) filter (where ustanova = 'IDSS' and not planirano),
+        'IMH_plan',  count(*) filter (where ustanova = 'IMH' and planirano),
+        'IMH_real',  count(*) filter (where ustanova = 'IMH' and not planirano),
+        'ZAJEDNICKO_real', count(*) filter (where ustanova = 'ZAJEDNICKO' and not planirano))
+      from lider.aktivnosti a where a.godina = p_godina and a.mjesec = p_mjesec),
+    'kpi', lider.idss_pv_obracun(p_godina, p_mjesec),
+    'preporuke', (select jsonb_build_object(
+        'otvorene', count(*) filter (where status in ('OTVORENA','U_TOKU','BLOKIRANA')),
+        'ceka_odluku', count(*) filter (where status = 'CEKA_ODLUKU'),
+        'istekao_rok', count(*) filter (where rok < current_date and status not in ('PROVJERENA_ZATVORENA','OTKAZANA_UZ_RAZLOG')))
+      from lider.preporuke),
+    'rizici', (select jsonb_build_object(
+        'hitno', count(*) filter (where kategorija = 'HITNO' and status not in ('RJESEN','ZATVOREN_UZ_RAZLOG')),
+        'zastita', count(*) filter (where kategorija = 'ZASTITA_DJETETA' and status not in ('RJESEN','ZATVOREN_UZ_RAZLOG')),
+        'prioritetno', count(*) filter (where kategorija = 'PRIORITETNO' and status not in ('RJESEN','ZATVOREN_UZ_RAZLOG')))
+      from lider.rizici),
+    'rok_podnosenja', lider.rok_podnosenja(p_godina, p_mjesec),
+    'pregledi', (select coalesce(jsonb_agg(jsonb_build_object('vrsta', vrsta, 'datum', datum) order by vrsta), '[]'::jsonb) from lider.pregledi),
+    'datum_pocetka', (select datum_pocetka from lider.profili where id = auth.uid())
+  ) into v_rez;
+
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', '', 'podaci', v_rez);
+end $$;
+
+-- ---------- Izvještaj ----------
+create or replace function lider.idss_pv_izvjestaj(p_godina int, p_mjesec int)
+returns jsonb language plpgsql stable security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_izv lider.izvjestaji%rowtype;
+begin
+  if v_rola is null then
+    return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.');
+  end if;
+  if p_godina is null or p_mjesec is null or p_mjesec not between 1 and 12 then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Neispravan period.');
+  end if;
+  select * into v_izv from lider.izvjestaji where godina = p_godina and mjesec = p_mjesec;
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', '',
+    'izvjestaj', case when v_izv.id is null then null else to_jsonb(v_izv) end,
+    'snimci', case when v_izv.id is null then '[]'::jsonb else
+      coalesce((select jsonb_agg(jsonb_build_object('ciklus', ciklus, 'snimljeno_u', snimljeno_u)
+                    order by ciklus) from lider.izvjestaj_snimci where izvjestaj_id = v_izv.id), '[]'::jsonb) end,
+    'aktivnosti', coalesce((select jsonb_agg(to_jsonb(a) order by a.kreiran) from lider.aktivnosti a
+                    where a.godina = p_godina and a.mjesec = p_mjesec), '[]'::jsonb),
+    'kpi', coalesce((select jsonb_agg(to_jsonb(k) order by k.kod, k.ustanova) from lider.kpi_rezultati k
+                    where k.godina = p_godina and k.mjesec = p_mjesec), '[]'::jsonb));
+end $$;
+
+-- ---------- Nacrt ----------
+create or replace function lider.idss_pv_spremi_nacrt(p_godina int, p_mjesec int, p_sadrzaj jsonb, p_revizija int, p_zahtjev uuid)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_izv lider.izvjestaji%rowtype;
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  if v_rola not in ('lider','admin') then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Samo lider uređuje nacrt.'); end if;
+  if p_godina is null or p_mjesec is null or p_mjesec not between 1 and 12 then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Neispravan period.'); end if;
+  if p_sadrzaj is null or jsonb_typeof(p_sadrzaj) <> 'object' then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Sadržaj nije ispravan.'); end if;
+
+  select * into v_izv from lider.izvjestaji where godina = p_godina and mjesec = p_mjesec for update;
+  if v_izv.id is null then
+    insert into lider.izvjestaji (autor_id, godina, mjesec, status, sadrzaj, revizija, posljednji_zahtjev, rok_podnosenja)
+    values (auth.uid(), p_godina, p_mjesec, 'nacrt', p_sadrzaj, 1, p_zahtjev, lider.rok_podnosenja(p_godina, p_mjesec))
+    returning * into v_izv;
+  else
+    if v_izv.status not in ('nacrt','vracen') then
+      return jsonb_build_object('ok', false, 'kod', 'ZAKLJUCANO', 'poruka', 'Izvještaj je predat i ne može se tiho mijenjati.');
+    end if;
+    if p_revizija is distinct from v_izv.revizija then
+      return jsonb_build_object('ok', false, 'kod', 'ZASTARJELO', 'poruka', 'Nacrt je istovremeno izmijenjen. Osvježite stranicu i spojite izmjene.');
+    end if;
+    if p_zahtjev is not null and p_zahtjev = v_izv.posljednji_zahtjev then
+      return jsonb_build_object('ok', true, 'kod', 'VEC_SAUVANO', 'poruka', 'Zahtjev je već obrađen.', 'revizija', v_izv.revizija);
+    end if;
+    update lider.izvjestaji set sadrzaj = p_sadrzaj, revizija = revizija + 1, posljednji_zahtjev = p_zahtjev,
+           azuriran = now(), rok_dopune = case when v_izv.status = 'vracen' then v_izv.rok_dopune else null end
+    where id = v_izv.id returning * into v_izv;
+  end if;
+
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'SPREMI_NACRT', 'izvjestaj', v_izv.id::text,
+          jsonb_build_object('godina', p_godina, 'mjesec', p_mjesec, 'revizija', v_izv.revizija));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Nacrt je sačuvan.', 'revizija', v_izv.revizija);
+end $$;
+
+-- ---------- Validacija predaje ----------
+create or replace function lider.idss_pv_validiraj(p_sadrzaj jsonb)
+returns jsonb language plpgsql stable security definer set search_path = lider, public as $$
+declare
+  v_polja text[] := '{}';
+begin
+  if coalesce(p_sadrzaj #>> '{B,sazetak}', '') = '' then v_polja := v_polja || 'B_sazetak'; end if;
+  if coalesce(p_sadrzaj #>> '{N,opca_procjena}', '') = '' then v_polja := v_polja || 'N_opca_procjena'; end if;
+  if coalesce(p_sadrzaj #>> '{N,fokus_narednog}', '') = '' then v_polja := v_polja || 'N_fokus_narednog'; end if;
+  if jsonb_array_length(coalesce(p_sadrzaj #> '{E,harmonizacija}', '[]'::jsonb)) = 0 then
+    v_polja := v_polja || 'E_harmonizacija'; end if;
+  return jsonb_build_object('ok', jsonb_array_length(to_jsonb(v_polja)) = 0, 'polja', to_jsonb(v_polja));
+end $$;
+
+-- ---------- Podnošenje ----------
+create or replace function lider.idss_pv_podnesi(p_godina int, p_mjesec int, p_revizija int, p_zahtjev uuid)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_izv lider.izvjestaji%rowtype;
+  v_valid jsonb;
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  if v_rola not in ('lider','admin') then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Samo lider podnosi izvještaj.'); end if;
+
+  select * into v_izv from lider.izvjestaji where godina = p_godina and mjesec = p_mjesec for update;
+  if v_izv.id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Nacrt ne postoji.'); end if;
+  if v_izv.status not in ('nacrt','vracen') then
+    return jsonb_build_object('ok', false, 'kod', 'STATUS', 'poruka', 'Izvještaj nije u stanju za podnošenje.'); end if;
+  if p_revizija is distinct from v_izv.revizija then
+    return jsonb_build_object('ok', false, 'kod', 'ZASTARJELO', 'poruka', 'Sadržaj je promijenjen. Sačuvajte nacrt pa pokušajte ponovo.'); end if;
+  if p_zahtjev is not null and p_zahtjev = v_izv.posljednji_zahtjev and v_izv.status = 'podnesen' then
+    return jsonb_build_object('ok', true, 'kod', 'VEC_PODNESENO', 'poruka', 'Izvještaj je već podnesen.', 'ciklus', v_izv.ciklus); end if;
+
+  v_valid := lider.idss_pv_validiraj(v_izv.sadrzaj);
+  if not (v_valid #>> '{}ok')::boolean then
+    return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Obavezna polja nisu popunjena.', 'polja', v_valid #> '{polja}');
+  end if;
+
+  insert into lider.izvjestaj_snimci (izvjestaj_id, ciklus, sadrzaj, snimio_id)
+  values (v_izv.id, v_izv.ciklus + 1, v_izv.sadrzaj, auth.uid());
+
+  update lider.izvjestaji set status = 'podnesen', ciklus = ciklus + 1, podnesen_u = now(),
+         posljednji_zahtjev = p_zahtjev, na_vrijeme = (current_date <= rok_podnosenja),
+         rok_dopune = case when status = 'vracen' then null else rok_dopune end
+  where id = v_izv.id returning * into v_izv;
+
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'PODNESENO', 'izvjestaj', v_izv.id::text,
+          jsonb_build_object('godina', p_godina, 'mjesec', p_mjesec, 'ciklus', v_izv.ciklus, 'na_vrijeme', v_izv.na_vrijeme));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Izvještaj je podnesen.', 'ciklus', v_izv.ciklus, 'na_vrijeme', v_izv.na_vrijeme);
+end $$;
+
+-- ---------- Vraćanje (direktor) ----------
+create or replace function lider.idss_pv_vrati(p_godina int, p_mjesec int, p_napomena text)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_izv lider.izvjestaji%rowtype;
+  v_dopuna int;
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  if v_rola <> 'direktor' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Samo direktor vraća izvještaj.'); end if;
+  if p_napomena is null or char_length(btrim(p_napomena)) < 3 then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Napomena o vraćanju je obavezna.'); end if;
+
+  select * into v_izv from lider.izvjestaji where godina = p_godina and mjesec = p_mjesec for update;
+  if v_izv.id is null or v_izv.status <> 'podnesen' then
+    return jsonb_build_object('ok', false, 'kod', 'STATUS', 'poruka', 'Samo podnesen izvještaj se može vratiti.'); end if;
+
+  select coalesce((vrijednost #>> '{}')::int, 3) into v_dopuna from lider.postavke where kljuc = 'rok_dopune_radnih_dana';
+  update lider.izvjestaji set status = 'vracen', vracen_u = now(), direktor_napomena = btrim(p_napomena),
+         rok_dopune = lider.dodaj_radne_dane(current_date, v_dopuna)
+  where id = v_izv.id returning * into v_izv;
+
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'VRACENO', 'izvjestaj', v_izv.id::text,
+          jsonb_build_object('godina', p_godina, 'mjesec', p_mjesec, 'rok_dopune', v_izv.rok_dopune));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Izvještaj je vraćen na doradu.', 'rok_dopune', v_izv.rok_dopune);
+end $$;
+
+-- ---------- Odobrenje (direktor) ----------
+create or replace function lider.idss_pv_odobri(p_godina int, p_mjesec int, p_ocjena int)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_izv lider.izvjestaji%rowtype;
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  if v_rola <> 'direktor' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Samo direktor odobrava izvještaj.'); end if;
+  if p_ocjena is not null and p_ocjena not between 0 and 10 then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Ocjena mora biti 0–10.'); end if;
+
+  select * into v_izv from lider.izvjestaji where godina = p_godina and mjesec = p_mjesec for update;
+  if v_izv.id is null or v_izv.status <> 'podnesen' then
+    return jsonb_build_object('ok', false, 'kod', 'STATUS', 'poruka', 'Samo podnesen izvještaj se može odobriti.'); end if;
+
+  update lider.izvjestaji set status = 'odobren', odobren_u = now(), direktor_ocjena = p_ocjena
+  where id = v_izv.id returning * into v_izv;
+
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'ODOBRENO', 'izvjestaj', v_izv.id::text,
+          jsonb_build_object('godina', p_godina, 'mjesec', p_mjesec, 'ocjena', p_ocjena));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Izvještaj je odobren.');
+end $$;
+
+-- ---------- Zaključavanje ----------
+create or replace function lider.idss_pv_zakljucaj(p_godina int, p_mjesec int)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_izv lider.izvjestaji%rowtype;
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  if v_rola not in ('direktor','admin') then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Nemate pravo zaključavanja.'); end if;
+
+  select * into v_izv from lider.izvjestaji where godina = p_godina and mjesec = p_mjesec for update;
+  if v_izv.id is null or v_izv.status <> 'odobren' then
+    return jsonb_build_object('ok', false, 'kod', 'STATUS', 'poruka', 'Samo odobren izvještaj se može zaključati.'); end if;
+
+  update lider.izvjestaji set status = 'zakljucan', zakljucan_u = now() where id = v_izv.id returning * into v_izv;
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'ZAKLJUCANO', 'izvjestaj', v_izv.id::text,
+          jsonb_build_object('godina', p_godina, 'mjesec', p_mjesec));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Period je zaključan.');
+end $$;
+
+-- ---------- Registar (whitelist čitanje) ----------
+create or replace function lider.idss_pv_registar(p_tabela text, p_godina int, p_mjesec int)
+returns jsonb language plpgsql stable security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_god int := coalesce(p_godina, 2024);
+  v_mj int := coalesce(p_mjesec, 1);
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  case p_tabela
+    when 'aktivnosti' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(a) order by a.kreiran) from lider.aktivnosti a
+                  where (p_godina is null or (a.godina = v_god and a.mjesec = v_mj))), '[]'::jsonb));
+    when 'kpi_rezultati' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(k) order by k.kod, k.ustanova) from lider.kpi_rezultati k
+                  where (p_godina is null or (k.godina = v_god and k.mjesec = v_mj))), '[]'::jsonb));
+    when 'mentorske_sesije' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(s) order by s.datum desc) from lider.mentorske_sesije s), '[]'::jsonb));
+    when 'radionice' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(r) order by r.datum desc) from lider.radionice r), '[]'::jsonb));
+    when 'potencijali' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(p) order by p.kreiran desc) from lider.potencijali p), '[]'::jsonb));
+    when 'tranzicije_koraci' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(t) order by t.tranzicija, t.godina, t.kreiran) from lider.tranzicije_koraci t), '[]'::jsonb));
+    when 'preporuke' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(p) order by p.kreiran desc) from lider.preporuke p), '[]'::jsonb));
+    when 'rizici' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(r) order by r.datum_uocen desc) from lider.rizici r), '[]'::jsonb));
+    when 'pregledi' then
+      return jsonb_build_object('ok', true, 'podaci',
+        coalesce((select jsonb_agg(to_jsonb(p) order by p.vrsta) from lider.pregledi p), '[]'::jsonb));
+    else
+      return jsonb_build_object('ok', false, 'kod', 'TABELA', 'poruka', 'Nepoznata tabela.');
+  end case;
+end $$;
+
+-- ---------- Registar upis (whitelist + validacija) ----------
+create or replace function lider.idss_pv_registar_upis(p_tabela text, p_podatak jsonb)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+  v_id uuid := nullif(p_podatak #>> '{id}', '');
+  v_godina int := nullif(p_podatak #>> '{godina}', '')::int;
+  v_mjesec int := nullif(p_podatak #>> '{mjesec}', '')::int;
+  v_tekst text;
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  if v_rola not in ('lider','admin') then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Samo lider unosi podatke.'); end if;
+  if p_podatak is null or jsonb_typeof(p_podatak) <> 'object' then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Podatak nije ispravan.'); end if;
+
+  case p_tabela
+    when 'aktivnosti' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if v_godina is null or v_mjesec not between 1 and 12 then
+        return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Godina i mjesec su obavezni.'); end if;
+      v_tekst := coalesce(p_podatak #>> '{naslov}', '');
+      if char_length(btrim(v_tekst)) < 3 then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Naslov je obavezan (najmanje 3 znaka).'); end if;
+      if v_id is null then
+        insert into lider.aktivnosti (autor_id, godina, mjesec, ustanova, vrsta, planirano, naslov, opis, datum, dokaz, kpi_kod)
+        values (auth.uid(), v_godina, v_mjesec,
+                coalesce(p_podatak #>> '{ustanova}', 'ZAJEDNICKO'),
+                coalesce(p_podatak #>> '{vrsta}', 'DRUGO'),
+                coalesce((p_podatak #>> '{planirano}')::boolean, false),
+                btrim(v_tekst), nullif(p_podatak #>> '{opis}', ''), nullif(p_podatak #>> '{datum}', '')::date,
+                nullif(p_podatak #>> '{dokaz}', ''), nullif(p_podatak #>> '{kpi_kod}', ''))
+        returning aktivnosti.id into v_id;
+      else
+        update lider.aktivnosti set ustanova = coalesce(p_podatak #>> '{ustanova}', ustanova),
+               vrsta = coalesce(p_podatak #>> '{vrsta}', vrsta),
+               planirano = coalesce((p_podatak #>> '{planirano}')::boolean, planirano),
+               naslov = btrim(v_tekst), opis = nullif(p_podatak #>> '{opis}', ''),
+               datum = nullif(p_podatak #>> '{datum}', '')::date,
+               dokaz = nullif(p_podatak #>> '{dokaz}', ''),
+               kpi_kod = nullif(p_podatak #>> '{kpi_kod}', ''), azuriran = now()
+        where id = v_id returning aktivnosti.id into v_id;
+        if v_id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji.'); end if;
+      end if;
+    when 'kpi_rezultati' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if v_godina is null or v_mjesec not between 1 and 12 or coalesce(p_podatak #>> '{kod}', '') = '' then
+        return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'KPI kod, godina i mjesec su obavezni.'); end if;
+      insert into lider.kpi_rezultati (kod, ustanova, godina, mjesec, stvarno, znak, dokaz, razlog, korektivna_mjera, odgovorna, rok, kritican_propust, autor_id)
+      values (p_podatak #>> '{kod}',
+              coalesce(p_podatak #>> '{ustanova}', 'ZAJEDNICKO'), v_godina, v_mjesec,
+              nullif(p_podatak #>> '{stvarno}', '')::numeric,
+              coalesce(p_podatak #>> '{znak}', 'OK'),
+              nullif(p_podatak #>> '{dokaz}', ''), nullif(p_podatak #>> '{razlog}', ''),
+              nullif(p_podatak #>> '{korektivna_mjera}', ''), nullif(p_podatak #>> '{odgovorna}', ''),
+              nullif(p_podatak #>> '{rok}', '')::date,
+              coalesce((p_podatak #>> '{kritican_propust}')::boolean, false), auth.uid())
+      on conflict (kod, ustanova, godina, mjesec) do update set
+        stvarno = excluded.stvarno, znak = excluded.znak, dokaz = excluded.dokaz, razlog = excluded.razlog,
+        korektivna_mjera = excluded.korektivna_mjera, odgovorna = excluded.odgovorna, rok = excluded.rok,
+        kritican_propust = excluded.kritican_propust, azuriran = now()
+      returning kpi_rezultati.id into v_id;
+    when 'mentorske_sesije' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if nullif(p_podatak #>> '{datum}', '')::date is null or coalesce(p_podatak #>> '{tema}', '') = ''
+         or nullif(p_podatak #>> '{trajanje_min}', '')::int is null then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Datum, trajanje i tema su obavezni.'); end if;
+      if v_id is null then
+        insert into lider.mentorske_sesije (autor_id, osoba, ustanova, datum, trajanje_min, tema, cilj, dogovoreni_koraci, rok_koraka, naredni_termin, opazanja)
+        values (auth.uid(), coalesce(p_podatak #>> '{osoba}', 'ADNANA_AGIC'),
+                coalesce(p_podatak #>> '{ustanova}', 'IDSS'),
+                (p_podatak #>> '{datum}')::date,
+                (p_podatak #>> '{trajanje_min}')::int,
+                btrim(p_podatak #>> '{tema}'), nullif(p_podatak #>> '{cilj}', ''),
+                nullif(p_podatak #>> '{dogovoreni_koraci}', ''), nullif(p_podatak #>> '{rok_koraka}', '')::date,
+                nullif(p_podatak #>> '{naredni_termin}', '')::date, nullif(p_podatak #>> '{opazanja}', ''))
+        returning mentorske_sesije.id into v_id;
+      else
+        update lider.mentorske_sesije set osoba = coalesce(p_podatak #>> '{osoba}', osoba),
+               ustanova = coalesce(p_podatak #>> '{ustanova}', ustanova),
+               datum = (p_podatak #>> '{datum}')::date,
+               trajanje_min = (p_podatak #>> '{trajanje_min}')::int,
+               tema = btrim(p_podatak #>> '{tema}'), cilj = nullif(p_podatak #>> '{cilj}', ''),
+               dogovoreni_koraci = nullif(p_podatak #>> '{dogovoreni_koraci}', ''),
+               rok_koraka = nullif(p_podatak #>> '{rok_koraka}', '')::date,
+               naredni_termin = nullif(p_podatak #>> '{naredni_termin}', '')::date,
+               opazanja = nullif(p_podatak #>> '{opazanja}', ''), azuriran = now()
+        where id = v_id returning mentorske_sesije.id into v_id;
+        if v_id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji.'); end if;
+      end if;
+    when 'radionice' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if nullif(p_podatak #>> '{datum}', '')::date is null or coalesce(p_podatak #>> '{tema}', '') = '' then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Datum i tema su obavezni.'); end if;
+      if v_id is null then
+        insert into lider.radionice (autor_id, ustanova, ciljna_grupa, tema, cilj, datum, evaluacija, primjena)
+        values (auth.uid(), coalesce(p_podatak #>> '{ustanova}', 'ZAJEDNICKO'),
+                coalesce(p_podatak #>> '{ciljna_grupa}', 'STRUCNO_OSOBLJE'),
+                btrim(p_podatak #>> '{tema}'), nullif(p_podatak #>> '{cilj}', ''),
+                (p_podatak #>> '{datum}')::date,
+                nullif(p_podatak #>> '{evaluacija}', ''), nullif(p_podatak #>> '{primjena}', ''))
+        returning radionice.id into v_id;
+      else
+        update lider.radionice set ustanova = coalesce(p_podatak #>> '{ustanova}', ustanova),
+               ciljna_grupa = coalesce(p_podatak #>> '{ciljna_grupa}', ciljna_grupa),
+               tema = btrim(p_podatak #>> '{tema}'), cilj = nullif(p_podatak #>> '{cilj}', ''),
+               datum = (p_podatak #>> '{datum}')::date,
+               evaluacija = nullif(p_podatak #>> '{evaluacija}', ''),
+               primjena = nullif(p_podatak #>> '{primjena}', ''), azuriran = now()
+        where id = v_id returning radionice.id into v_id;
+        if v_id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji.'); end if;
+      end if;
+    when 'potencijali' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if coalesce(p_podatak #>> '{oznaka}', '') = '' or coalesce(p_podatak #>> '{domen}', '') = ''
+         or coalesce(p_podatak #>> '{cilj}', '') = '' then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Anonimizirana oznaka, domen i cilj su obavezni.'); end if;
+      if v_id is null then
+        insert into lider.potencijali (autor_id, ustanova, oznaka, domen, izvori, glas_djeteta, cilj, plan_obogacivanja, odgovorna, pocetak, pregled, status, dobrobit)
+        values (auth.uid(), coalesce(p_podatak #>> '{ustanova}', 'IDSS'),
+                btrim(p_podatak #>> '{oznaka}'), btrim(p_podatak #>> '{domen}'),
+                nullif(p_podatak #>> '{izvori}', ''), nullif(p_podatak #>> '{glas_djeteta}', ''),
+                btrim(p_podatak #>> '{cilj}'), nullif(p_podatak #>> '{plan_obogacivanja}', ''),
+                nullif(p_podatak #>> '{odgovorna}', ''), nullif(p_podatak #>> '{pocetak}', '')::date,
+                nullif(p_podatak #>> '{pregled}', '')::date,
+                coalesce(p_podatak #>> '{status}', 'UOCAVANJE'), nullif(p_podatak #>> '{dobrobit}', ''))
+        returning potencijali.id into v_id;
+      else
+        update lider.potencijali set ustanova = coalesce(p_podatak #>> '{ustanova}', ustanova),
+               oznaka = btrim(p_podatak #>> '{oznaka}'), domen = btrim(p_podatak #>> '{domen}'),
+               izvori = nullif(p_podatak #>> '{izvori}', ''), glas_djeteta = nullif(p_podatak #>> '{glas_djeteta}', ''),
+               cilj = btrim(p_podatak #>> '{cilj}'), plan_obogacivanja = nullif(p_podatak #>> '{plan_obogacivanja}', ''),
+               odgovorna = nullif(p_podatak #>> '{odgovorna}', ''),
+               pocetak = nullif(p_podatak #>> '{pocetak}', '')::date,
+               pregled = nullif(p_podatak #>> '{pregled}', '')::date,
+               status = coalesce(p_podatak #>> '{status}', status),
+               dobrobit = nullif(p_podatak #>> '{dobrobit}', ''), azuriran = now()
+        where id = v_id returning potencijali.id into v_id;
+        if v_id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji.'); end if;
+      end if;
+    when 'tranzicije_koraci' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if coalesce(p_podatak #>> '{tranzicija}', '') = '' or coalesce(p_podatak #>> '{naziv}', '') = ''
+         or v_godina is null then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Tranzicija, naziv i godina su obavezni.'); end if;
+      if v_id is null then
+        insert into lider.tranzicije_koraci (autor_id, tranzicija, godina, naziv, datum_plan, datum_real, status, dokaz, napomena)
+        values (auth.uid(), p_podatak #>> '{tranzicija}', v_godina, btrim(p_podatak #>> '{naziv}'),
+                nullif(p_podatak #>> '{datum_plan}', '')::date, nullif(p_podatak #>> '{datum_real}', '')::date,
+                coalesce(p_podatak #>> '{status}', 'PLANIRANO'), nullif(p_podatak #>> '{dokaz}', ''),
+                nullif(p_podatak #>> '{napomena}', ''))
+        returning tranzicije_koraci.id into v_id;
+      else
+        update lider.tranzicije_koraci set tranzicija = coalesce(p_podatak #>> '{tranzicija}', tranzicija),
+               godina = v_godina, naziv = btrim(p_podatak #>> '{naziv}'),
+               datum_plan = nullif(p_podatak #>> '{datum_plan}', '')::date,
+               datum_real = nullif(p_podatak #>> '{datum_real}', '')::date,
+               status = coalesce(p_podatak #>> '{status}', status),
+               dokaz = nullif(p_podatak #>> '{dokaz}', ''), napomena = nullif(p_podatak #>> '{napomena}', ''), azuriran = now()
+        where id = v_id returning tranzicije_koraci.id into v_id;
+        if v_id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji.'); end if;
+      end if;
+    when 'preporuke' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if coalesce(p_podatak #>> '{oblast}', '') = '' or coalesce(p_podatak #>> '{izvor_fakat}', '') = ''
+         or coalesce(p_podatak #>> '{opis_potrebe}', '') = '' or coalesce(p_podatak #>> '{mjera}', '') = ''
+         or coalesce(p_podatak #>> '{odgovorna}', '') = '' then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Oblast, činjenica, potreba, mjera i odgovorna osoba su obavezni.'); end if;
+      if v_id is null then
+        insert into lider.preporuke (autor_id, ustanova, oblast, izvor_fakat, opis_potrebe, prioritet, mjera, odgovorna, rok, status, dokaz, razlog_statusa, datum_zatvaranja)
+        values (auth.uid(), coalesce(p_podatak #>> '{ustanova}', 'ZAJEDNICKO'),
+                btrim(p_podatak #>> '{oblast}'), btrim(p_podatak #>> '{izvor_fakat}'),
+                btrim(p_podatak #>> '{opis_potrebe}'), coalesce(p_podatak #>> '{prioritet}', 'SREDNJI'),
+                btrim(p_podatak #>> '{mjera}'), btrim(p_podatak #>> '{odgovorna}'),
+                nullif(p_podatak #>> '{rok}', '')::date, coalesce(p_podatak #>> '{status}', 'OTVORENA'),
+                nullif(p_podatak #>> '{dokaz}', ''), nullif(p_podatak #>> '{razlog_statusa}', ''),
+                nullif(p_podatak #>> '{datum_zatvaranja}', '')::date)
+        returning preporuke.id into v_id;
+      else
+        update lider.preporuke set ustanova = coalesce(p_podatak #>> '{ustanova}', ustanova),
+               oblast = btrim(p_podatak #>> '{oblast}'), izvor_fakat = btrim(p_podatak #>> '{izvor_fakat}'),
+               opis_potrebe = btrim(p_podatak #>> '{opis_potrebe}'),
+               prioritet = coalesce(p_podatak #>> '{prioritet}', prioritet),
+               mjera = btrim(p_podatak #>> '{mjera}'), odgovorna = btrim(p_podatak #>> '{odgovorna}'),
+               rok = nullif(p_podatak #>> '{rok}', '')::date,
+               status = coalesce(p_podatak #>> '{status}', status),
+               dokaz = nullif(p_podatak #>> '{dokaz}', ''),
+               razlog_statusa = nullif(p_podatak #>> '{razlog_statusa}', ''),
+               datum_zatvaranja = nullif(p_podatak #>> '{datum_zatvaranja}', '')::date, azuriran = now()
+        where id = v_id returning preporuke.id into v_id;
+        if v_id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji.'); end if;
+      end if;
+    when 'rizici' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if coalesce(p_podatak #>> '{opis}', '') = '' then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Opis rizika je obavezan.'); end if;
+      if v_id is null then
+        insert into lider.rizici (autor_id, ustanova, kategorija, opis, datum_uocen, status, odgovorna, sljedeci_korak, rok, protokol_ref)
+        values (auth.uid(), coalesce(p_podatak #>> '{ustanova}', 'ZAJEDNICKO'),
+                coalesce(p_podatak #>> '{kategorija}', 'PRIORITETNO'), btrim(p_podatak #>> '{opis}'),
+                coalesce(nullif(p_podatak #>> '{datum_uocen}', '')::date, current_date),
+                coalesce(p_podatak #>> '{status}', 'OTVOREN'), nullif(p_podatak #>> '{odgovorna}', ''),
+                nullif(p_podatak #>> '{sljedeci_korak}', ''), nullif(p_podatak #>> '{rok}', '')::date,
+                nullif(p_podatak #>> '{protokol_ref}', ''))
+        returning rizici.id into v_id;
+      else
+        update lider.rizici set ustanova = coalesce(p_podatak #>> '{ustanova}', ustanova),
+               kategorija = coalesce(p_podatak #>> '{kategorija}', kategorija),
+               opis = btrim(p_podatak #>> '{opis}'),
+               datum_uocen = coalesce(nullif(p_podatak #>> '{datum_uocen}', '')::date, datum_uocen),
+               status = coalesce(p_podatak #>> '{status}', status),
+               odgovorna = nullif(p_podatak #>> '{odgovorna}', ''),
+               sljedeci_korak = nullif(p_podatak #>> '{sljedeci_korak}', ''),
+               rok = nullif(p_podatak #>> '{rok}', '')::date,
+               protokol_ref = nullif(p_podatak #>> '{protokol_ref}', ''), azuriran = now()
+        where id = v_id returning rizici.id into v_id;
+        if v_id is null then return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji.'); end if;
+      end if;
+    when 'pregledi' then
+      if v_rola = 'admin' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Admin ne unosi operativne podatke.'); end if;
+      if nullif(p_podatak #>> '{datum}', '')::date is null or coalesce(p_podatak #>> '{vrsta}', '') = '' then
+        return jsonb_build_object('ok', false, 'kod', 'VALIDACIJA', 'poruka', 'Vrsta i datum pregleda su obavezni.'); end if;
+      insert into lider.pregledi (autor_id, vrsta, datum, obuhvat, procjena, rezultati, problemi, korekcije, odluke, sljedeci_ciljevi)
+      values (auth.uid(), p_podatak #>> '{vrsta}', (p_podatak #>> '{datum}')::date,
+              nullif(p_podatak #>> '{obuhvat}', ''), nullif(p_podatak #>> '{procjena}', ''),
+              nullif(p_podatak #>> '{rezultati}', ''), nullif(p_podatak #>> '{problemi}', ''),
+              nullif(p_podatak #>> '{korekcije}', ''), nullif(p_podatak #>> '{odluke}', ''),
+              nullif(p_podatak #>> '{sljedeci_ciljevi}', ''))
+      on conflict (vrsta) do update set datum = excluded.datum, obuhvat = excluded.obuhvat,
+        procjena = excluded.procjena, rezultati = excluded.rezultati, problemi = excluded.problemi,
+        korekcije = excluded.korekcije, odluke = excluded.odluke, sljedeci_ciljevi = excluded.sljedeci_ciljevi
+      returning pregledi.id into v_id;
+    else
+      return jsonb_build_object('ok', false, 'kod', 'TABELA', 'poruka', 'Nepoznata tabela.');
+  end case;
+
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'UPIS', p_tabela, v_id::text,
+          jsonb_build_object('id', v_id, 'godina', v_godina, 'mjesec', v_mjesec));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Zapis je sačuvan.', 'id', v_id);
+end $$;
+
+-- ---------- Kontrolisano brisanje (DEC-19) ----------
+create or replace function lider.idss_pv_registar_brisi(p_tabela text, p_id uuid, p_razlog text)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_rola text := lider.trenutna_uloga();
+begin
+  if v_rola is null then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Pristup nije dozvoljen.'); end if;
+  if v_rola <> 'lider' then return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Samo lider briše zapise.'); end if;
+  if p_razlog is null or char_length(btrim(p_razlog)) < 3 then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Razlog brisanja je obavezan.'); end if;
+  case p_tabela
+    when 'aktivnosti' then delete from lider.aktivnosti where id = p_id and autor_id = auth.uid();
+    when 'mentorske_sesije' then delete from lider.mentorske_sesije where id = p_id and autor_id = auth.uid();
+    when 'radionice' then delete from lider.radionice where id = p_id and autor_id = auth.uid();
+    when 'potencijali' then delete from lider.potencijali where id = p_id and autor_id = auth.uid();
+    when 'tranzicije_koraci' then delete from lider.tranzicije_koraci where id = p_id and autor_id = auth.uid();
+    when 'kpi_rezultati' then delete from lider.kpi_rezultati where id = p_id;
+    else return jsonb_build_object('ok', false, 'kod', 'TABELA', 'poruka', 'Brisanje nije dozvoljeno za ovu tabelu.');
+  end case;
+  if not found then
+    return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Zapis ne postoji ili nije vaš.');
+  end if;
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'BRISANJE', p_tabela, p_id::text, jsonb_build_object('razlog', btrim(p_razlog)));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Zapis je obrisan (evidentirano u revizorskom tragu).');
+end $$;
+
+-- ---------- Obračun KPI (jedini izvor istine za pragove) ----------
+create or replace function lider.idss_pv_obracun(p_godina int, p_mjesec int)
+returns jsonb language plpgsql stable security definer set search_path = lider, public as $$
+declare
+  v_prag_zeleno int := 80;
+  v_prag_zuto int := 50;
+  v_kritican boolean := false;
+  v_rez jsonb;
+begin
+  select coalesce((vrijednost #>> '{}')::int, 80) into v_prag_zeleno from lider.postavke where kljuc = 'prag_zeleno';
+  select coalesce((vrijednost #>> '{}')::int, 50) into v_prag_zuto from lider.postavke where kljuc = 'prag_zuto';
+
+  select coalesce(jsonb_agg(d order by d.kod, d.ustanova), '[]'::jsonb)
+  into v_rez
+  from (
+    select k.kod, k.ustanova, k.stvarno, k.znak, k.kritican_propust, d.cilj,
+      case
+        when k.znak <> 'OK' or k.stvarno is null then null
+        when d.jedinica like '%da/ne%' then (case when k.stvarno >= 1 then 100.0 else 0 end)
+        when d.cilj like '≥ %' and d.cilj like '%/mjesec' then least(100.0, k.stvarno / nullif(regexp_replace(d.cilj, '[^0-9]', '', 'g')::numeric, 0) * 100)
+        when d.cilj like '≥ %' then least(100.0, k.stvarno)
+        else null
+      end as procent,
+      case when k.znak <> 'OK' or k.stvarno is null then null
+        when d.jedinica like '%da/ne%' then 1.0
+        when d.cilj like '≥ %' and d.cilj like '%/mjesec' then nullif(regexp_replace(d.cilj, '[^0-9]', '', 'g')::numeric, 0)
+        when d.cilj like '≥ %' then 100.0
+        else null end as nazivnik
+    from lider.kpi_definicije d
+    join lider.kpi_rezultati k on k.kod = d.kod and k.ustanova = d.ustanova
+    where d.aktivan and k.godina = p_godina and k.mjesec = p_mjesec
+  ) d;
+
+  if exists (select 1 from lider.kpi_rezultati where godina = p_godina and mjesec = p_mjesec and kritican_propust) then
+    v_kritican := true;
+  end if;
+
+  return jsonb_build_object(
+    'stavke', coalesce((select jsonb_agg(jsonb_build_object(
+                'kod', kod, 'ustanova', ustanova, 'cilj', cilj, 'stvarno', stvarno, 'znak', znak,
+                'procent', procent, 'nazivnik', nazivnik, 'kritican_propust', kritican_propust) order by kod, ustanova)
+              from jsonb_to_recordset(coalesce(v_rez, '[]'::jsonb))
+                as x(kod text, ustanova text, stvarno numeric, znak text, kritican_propust boolean, cilj text, procent numeric, nazivnik numeric)), '[]'::jsonb),
+    'ukupno', (select case when sum(nazivnik) is null or sum(nazivnik) = 0 then null
+                    else round(sum(procent) / sum(nazivnik) * 100) end
+              from jsonb_to_recordset(coalesce(v_rez, '[]'::jsonb))
+                as x(kod text, ustanova text, stvarno numeric, znak text, kritican_propust boolean, cilj text, procent numeric, nazivnik numeric)),
+    'kritican_propust', v_kritican,
+    'prag_zeleno', v_prag_zeleno, 'prag_zuto', v_prag_zuto
+  );
+end $$;
+
+-- ---------- Setup (samo vlasnik baze) ----------
+create or replace function lider.idss_pv_dodaj_profil(p_email text, p_ime text, p_uloga text, p_datum_pocetka date)
+returns jsonb language plpgsql security definer set search_path = lider, public as $$
+declare
+  v_id uuid;
+begin
+  if current_user not in ('postgres','supabase_admin') then
+    return jsonb_build_object('ok', false, 'kod', 'NEOVLASTEN', 'poruka', 'Samo vlasnik baze dodaje profile.');
+  end if;
+  if p_uloga not in ('lider','direktor','admin') then
+    return jsonb_build_object('ok', false, 'kod', 'PARAMETAR', 'poruka', 'Nepoznata uloga.');
+  end if;
+  select id into v_id from auth.users where lower(email) = lower(p_email);
+  if v_id is null then
+    return jsonb_build_object('ok', false, 'kod', 'NE_POSTOJI', 'poruka', 'Korisnik ne postoji u Supabase Auth (Authentication → Users).');
+  end if;
+  insert into lider.profili (id, ime, uloga, datum_pocetka) values (v_id, btrim(p_ime), p_uloga, p_datum_pocetka)
+    on conflict (id) do update set ime = excluded.ime, uloga = excluded.uloga,
+      datum_pocetka = excluded.datum_pocetka, aktivan = true;
+  insert into lider.revizorski_trag (aktor_id, akcija, entitet, entitet_id, sazetak)
+  values (auth.uid(), 'PROFIL_UPIS', 'profil', v_id::text, jsonb_build_object('uloga', p_uloga));
+  return jsonb_build_object('ok', true, 'kod', 'U_REDU', 'poruka', 'Profil je sačuvan.');
+end $$;

@@ -1,0 +1,61 @@
+# IDSS Pedagoško vodstvo — Web aplikacija
+
+Interna web aplikacija za **Aminu Habul**, nositeljicu funkcije pedagoškog liderstva (pedagoško vodstvo) za **Internationale Deutsche Schule Sarajevo (IDSS)** i **International Montessori House (IMH)**: kontinuirano evidentiranje, mjesečno izvještavanje upravi, praćenje ukupnog pedagoškog statusa obje ustanove, harmonizaciju, mentorstvo, radionice, razvoj potencijala, tri tranzicijska procesa, registar preporuka i rizika te arhivu s poređenjem perioda.
+
+Izvorni mandati: `ACA_MANDATE_AMINA_HABUL_PEDAGOSKO_LIDERSTVO_WEB_APP_v1.0.0.md` i `Plan_pedagoskog_liderstva_Amina_Habul_IDSS_IMH.pdf` (arhivirani nalazi u `mandates/`).
+
+## Arhitektura — isti institucionalni obrazac kao Pedagog i Psiholog
+
+- **Frontend:** jedna samostalna datoteka `index.html` (CSS i JavaScript ugrađeni, bez vanjskih biblioteka, fontova i CDN-ova). Jedini vanjski resurs je logotip IDSS-a.
+- **Backend:** Supabase (PostgreSQL + Auth), **nova shema `lider`** u postojećem projektu, sve funkcije prefiksa `idss_pv_*`. Sva pravila (validacija, rokovi, statusi, ovlaštenja) izvršavaju se na serveru; klijent ih samo prikazuje.
+- **Sav tekst u aplikaciji je na bosanskom jeziku (latinica).** Kod i tehnička dokumentacija su na engleskom.
+- **Demo režim:** „Uđi kao lider (demo)“ / „Uđi kao direktor (demo)“ — sintetički podaci, ostaju samo u pregledniku, jasno označeno.
+
+## Uloge
+
+| Uloga | Pristup |
+|---|---|
+| `lider` (Amina Habul) | Unos i uređivanje aktivnosti, KPI podataka, mentorskih sesija, radionica, potencijala, tranzicija, preporuka i rizika; mjesečni izvještaj (nacrt → predaja); arhiva |
+| `direktor` | Pregled izvještaja i pokazatelja, vraćanje na doradu s napomenom, odobravanje i zaključavanje perioda |
+| `admin` | Tehnička administracija (postavke, neradni dani); bez automatskog prava na čitanje osjetljivih sadržaja |
+
+## Postavljanje Supabase-a (jednokratno)
+
+1. Supabase Dashboard → **SQL Editor** → pokrenite `supabase/ALL_001-003.sql` (ili 001, 002, 003 redom). Skripte se mogu ponavljati.
+2. **Authentication → Users → Add user**: kreirajte račune za lider i direktora (e-pošta + lozinka).
+3. Dodijelite uloge u SQL Editoru:
+   ```sql
+   select lider.idss_pv_dodaj_profil('<email>', 'Ime Prezime', 'lider', '2027-01-01');
+   ```
+   (posljednji argument je datum početka mandata — iz njega se računaju pregledi 30/90/180 dana; račun bez profila nema pristup).
+4. Unesite neradne dane:
+   ```sql
+   insert into lider.neradni_dani (datum, naziv) values ('2027-03-01', 'Dan nezavisnosti BiH');
+   ```
+5. Otvorite `index.html` → „Postavke veze sa Supabase-om“: adresa projekta i **javni (anon) ključ** → prijava. **Nikad ne unosite `service_role` ključ.**
+6. (Preporuka) U Auth postavkama isključite javnu registraciju (Sign-ups).
+
+Za čvrsto ugrađivanje veze: `python3 build.py --url https://<ref>.supabase.co --kljuc <ANON_KLJUC>` (ključ se samo ugrađuje, ne smije biti `service_role`).
+
+## Proces mjesečnog izvještavanja
+
+Izvještaj ima obavezne cjeline A–N (mandat §5.3), uključujući centralnu analitičku cjelinu **„Ukupni pedagoški status i harmonizacija IDSS-a i IMH-a“** (Činjenica → Značenje → Potreba → Mjera → Odgovornost → Rok → Provjera). Rok predaje: **5. dan sljedećeg mjeseca ili prvi radni dan poslije** (konfigurabilno, računa server kroz `lider.rok_podnosenja`). Statusi: `nacrt → podnesen → vracen → ponovo podnesen → odobren → zakljucan`. Predati izvještaj je nepromjenjiv — svaka predaja kreira snimak (`izvjestaj_snimci`); vraćanje čuva prethodnu verziju i napomenu direktora.
+
+## KPI i pragovi
+
+- Zeleno ≥ 80 %, žuto 50–79 %, crveno < 50 %.
+- `N/A` i `MISSING_DATA` se ne računaju kao nula i ne ulaze u nazivnik ukupnog procenta.
+- **Safety & Compliance Override:** ozbiljan propust zaštite djece, sigurnosti ili zakonske usklađenosti (`kritican_propust`) je direktan neuspjeh relevantnog kriterija — nezavisno od ukupnog procenta.
+
+## Provjere
+
+```bash
+python3 build.py                          # sastavlja index.html iz src/
+bash tests/run.sh                         # statika uvijek; SQL asercije uz DATABASE_URL
+python3 tests/e2e/smoke.py                # Playwright (opcionalno)
+node --check src/logika.js                # sintaksa
+```
+
+## Objava (GitHub Pages)
+
+Workflow `.github/workflows/deploy-pedagog.yml` (u korijenu CANON-a) objavljuje Pedagog na korijenu stranice, Psiholog na `/Psiholog/` i Pedagoško vodstvo na `/Pedagosko-vodstvo/` pri svakom pushu na `main`.
