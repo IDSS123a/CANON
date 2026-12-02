@@ -83,8 +83,8 @@ const UI = (() => {
       }}))
     );
 
-    app().replaceChildren(el('div', { klasa: 'prijava' },
-      el('div', { klasa: 'prijava-kartica' },
+    app().replaceChildren(el('div', { klasa: 'prijava-omot' },
+      el('div', { klasa: 'prijava' },
         el('div', { klasa: 'prijava-logo' }, el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', height: '52', onerror: e => { e.target.style.display = 'none'; } })),
         el('h1', { tekst: 'Pedagoško vodstvo · IDSS i IMH' }),
         el('p', { klasa: 'podnaslov', tekst: 'Mjesečno izvještavanje i praćenje pedagoškog statusa', style: 'text-align:center' }),
@@ -97,8 +97,7 @@ const UI = (() => {
             el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
             el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
         forma, Api.konfigurisano() ? null : postavke
-      )
-    ));
+    )));
     try {
       const cfg = JSON.parse(localStorage.getItem('pv_cfg') || 'null');
       if (cfg) { const u = document.getElementById('cfg-url'), k = document.getElementById('cfg-kljuc'); if (u) u.value = cfg.url || ''; if (k) k.value = cfg.kljuc || ''; }
@@ -133,22 +132,25 @@ const UI = (() => {
     { kod: 'admin', t: 'Administracija', uloge: ['admin', 'lider'] }
   ];
   function okvir() {
-    const nav = el('nav', { 'aria-label': 'Glavna navigacija' },
-      ...NAVIGACIJA.filter(n => n.uloge.includes(stanje.profil.uloga)).map(n =>
-        el('button', { tekst: n.t, onclick: () => idi(n.kod), 'aria-current': stanje.kabinet === n.kod ? 'page' : null })));
-    app().replaceChildren(el('div', { klasa: 'okvir' },
-      el('aside', { klasa: 'sbar' },
-        el('div', { klasa: 'logo' }, 'IDSS · Pedagoško vodstvo', el('small', { tekst: 'Amina Habul — IDSS i IMH' })),
-        nav,
-        el('div', { klasa: 'korisnik' },
-          el('b', { tekst: stanje.profil.ime || '' }),
-          el('span', { tekst: 'Uloga: ' + stanje.profil.uloga }),
-          el('div', { klasa: 'dugmad', style: 'margin-top:.5rem' },
-            el('button', { klasa: 'mali-dugme', tekst: 'Odjava', onclick: () => { Api.odjava(); ekranPrijava(); } }),
-            el('button', { klasa: 'mali-dugme', tekst: 'Štampa', onclick: () => window.print() })))
-      ),
-      el('main', { klasa: 'glavni', id: 'glavni' })
-    ));
+    const nav = el('nav', { klasa: 'nav', 'aria-label': 'Glavna navigacija' },
+      el('div', { klasa: 'nav-u' },
+        ...NAVIGACIJA.filter(n => n.uloge.includes(stanje.profil.uloga)).map(n =>
+          el('a', { href: '#', tekst: n.t, onclick: ev => { ev.preventDefault(); idi(n.kod); }, 'aria-current': stanje.kabinet === n.kod ? 'page' : null }))));
+    app().replaceChildren(
+      el('header', { klasa: 'traka' },
+        el('div', { klasa: 'traka-u' },
+          el('div', { klasa: 'marka' },
+            el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', onerror: e => { e.target.style.display = 'none'; } }),
+            el('div', { klasa: 'tekst' }, 'Pedagoško vodstvo', el('small', { tekst: 'IDSS · IMH — Amina Rizvan Habul' }))),
+          el('div', { klasa: 'razmak' }),
+          el('div', { klasa: 'korisnik' },
+            el('b', { tekst: stanje.profil.ime || '' }),
+            el('span', { klasa: 'uloga', tekst: stanje.profil.uloga })),
+          el('button', { klasa: 'dugme-traka', tekst: 'Štampa', onclick: () => window.print() }),
+          el('button', { klasa: 'dugme-traka', tekst: 'Odjava', onclick: () => { Api.odjava(); ekranPrijava(); } }))),
+      nav,
+      el('main', { id: 'glavni' })
+    );
   }
   function idi(kabinet) {
     stanje.kabinet = kabinet;
