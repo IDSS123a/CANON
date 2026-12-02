@@ -96,17 +96,12 @@ const UI = (() => {
             el('span', { tekst: PROFIL_LIDER.funkcija }),
             el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
             el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
-        el('div', { klasa: 'demo-traka' },
-          el('button', { type: 'button', onclick: () => { Api.koristi('demo'); Api.postaviDemoUlogu('lider'); Api.Demo.prijava('lider@demo').then(nakonPrijave); }, tekst: 'Uđi kao lider (demo podaci)' }),
-          el('button', { type: 'button', onclick: () => { Api.koristi('demo'); Api.postaviDemoUlogu('direktor'); Api.Demo.prijava('direktor@demo').then(nakonPrijave); }, tekst: 'Uđi kao direktor (demo podaci)' })
-        ),
-        el('div', { klasa: 'bilten-demo', tekst: 'Demo režim koristi SINTETIČKE podatke (ostaju samo u pregledniku).' }),
-        forma, postavke
+        forma, Api.konfigurisano() ? null : postavke
       )
     ));
     try {
       const cfg = JSON.parse(localStorage.getItem('pv_cfg') || 'null');
-      if (cfg) { Api.postavi(cfg); const u = document.getElementById('cfg-url'), k = document.getElementById('cfg-kljuc'); if (u) u.value = cfg.url || ''; if (k) k.value = cfg.kljuc || ''; }
+      if (cfg) { const u = document.getElementById('cfg-url'), k = document.getElementById('cfg-kljuc'); if (u) u.value = cfg.url || ''; if (k) k.value = cfg.kljuc || ''; }
     } catch (e) {}
     if (greska) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', greska); }
   }
@@ -214,7 +209,6 @@ const UI = (() => {
     glavni.replaceChildren(
       el('div', { klasa: 'zaglavlje' },
         el('h1', { tekst: `Početna — ${L.MJESECI[stanje.mjesec - 1]} ${stanje.godina}` }),
-        Api.jeDemo() ? el('span', { klasa: 'bilten-demo', tekst: 'DEMO — sintetički podaci' }) : null,
         odabirPerioda(() => idi('pocetna'))
       ),
       upozorenja,

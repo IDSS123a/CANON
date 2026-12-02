@@ -11,6 +11,8 @@ const Api = (() => {
   const ISTEKLO = { ok: false, kod: 'SESIJA_ISTEKLA', poruka: 'Sesija je istekla. Prijavite se ponovo.' };
   let nacin = 'supabase';           // 'supabase' | 'demo'
   let cfg = { url: '', kljuc: '' };
+  try { const c = JSON.parse(localStorage.getItem('pv_cfg') || 'null'); if (c) cfg = { url: String(c.url || '').replace(/\/+$/, ''), kljuc: c.kljuc || '' }; } catch (e) {}
+  try { if (window.IDSS_CONFIG) { postavi(window.IDSS_CONFIG); } } catch (e) {}
   let sesija = null;                // { access, refresh, istice }
   const SS = (() => { try { return window.sessionStorage; } catch (e) { return null; } })();
   const ssGet = k => { try { return SS && SS.getItem(k); } catch (e) { return null; } };

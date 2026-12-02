@@ -27,3 +27,4 @@ Konvencija: DEC-XX · status (PRIHVACENO / OTVORENO / ODLOZENO) · izvor (D = di
 | DEC-21 | Fotografija lidera ugrađena kao data URI (CSP: img-src data:) — ne koristi se spoljni hosting | PRIHVACENO | C (E-1) | samostalan index.html, bez CDN-a |
 | DEC-22 | Direktor IDSS i IMH: Davor Mulalić (direktor@idss.ba); admin nalog se definiše kod primopredaje (DEC-13) | PRIHVACENO | D | isti Supabase projekat (DEC-02) |
 | DEC-23 | Seed neradnih dana identičan aplikaciji Pedagog (06_NERADNI_DANI.sql): 2026-11-25 Dan državnosti BiH, 2027-01-01 Nova godina | PRIHVACENO | D (OD-04/OD-08) | “preuzmi jednako kao u web apps 1. i 2.” |
+| DEC-24 | v1.0.1: Supabase veza ugrađena u index.html (anon/publishable ključ); panel „Postavke veze“ samo kao rezervni mehanizam; demo režim uklonjen iz korisničkog sučlja — prijava isključivo e-pošta + lozinka | PRIHVACENO | D | zahtjev direktora: „funkcionalno Username + Password, ništa više ne unosim, nema demo podataka“ |
