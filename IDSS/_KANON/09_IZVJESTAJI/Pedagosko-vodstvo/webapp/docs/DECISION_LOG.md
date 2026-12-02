@@ -23,3 +23,7 @@ Konvencija: DEC-XX · status (PRIHVACENO / OTVORENO / ODLOZENO) · izvor (D = di
 | DEC-17 | Odstupanje steka: čisti JS u jednom HTML umjesto TypeScript/Zod (E-1/E-2) — primjenjuje se institucionalni obrazac Pedagog/Psiholog | PRIHVACENO | C (M-16) | Konzistentnost platforme |
 | DEC-18 | DOCX izvoz: ne u v1.0; štampa/PDF | PRIHVACENO | M §14.4 | samo ako institucionalno opravdano |
 | DEC-19 | Brisanje zapisa: samo lider, uz obavezan razlog, uz audit zapis | PRIHVACENO | M §13.1 | kontrolisano brisanje |
+| DEC-20 | Karton lidera potvrđen: Amina Rizvan Habul, magistar pedagogije, IMH i IDSS, amina.habul@outlook.com, početak mandata 2027-01-04; prikaz na prijavnom ekranu | PRIHVACENO | D | poruka direktora, 02.12.2026 |
+| DEC-21 | Fotografija lidera ugrađena kao data URI (CSP: img-src data:) — ne koristi se spoljni hosting | PRIHVACENO | C (E-1) | samostalan index.html, bez CDN-a |
+| DEC-22 | Direktor IDSS i IMH: Davor Mulalić (direktor@idss.ba); admin nalog se definiše kod primopredaje (DEC-13) | PRIHVACENO | D | isti Supabase projekat (DEC-02) |
+| DEC-23 | Seed neradnih dana identičan aplikaciji Pedagog (06_NERADNI_DANI.sql): 2026-11-25 Dan državnosti BiH, 2027-01-01 Nova godina | PRIHVACENO | D (OD-04/OD-08) | “preuzmi jednako kao u web apps 1. i 2.” |

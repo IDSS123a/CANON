@@ -17,7 +17,7 @@ const UI = (() => {
     for (const [k, v] of Object.entries(atributi || {})) {
       if (k === 'klasa') e.className = v;
       else if (k === 'tekst') e.textContent = v;
-      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
       else e.setAttribute(k, v);
     }
     for (const d of djeca) if (d != null) e.appendChild(typeof d === 'string' ? document.createTextNode(d) : d);
@@ -85,9 +85,17 @@ const UI = (() => {
 
     app().replaceChildren(el('div', { klasa: 'prijava' },
       el('div', { klasa: 'prijava-kartica' },
-        el('div', { klasa: 'prijava-logo' }, el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', height: '52', onerror: 'this.style.display="none"' })),
+        el('div', { klasa: 'prijava-logo' }, el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', height: '52', onerror: e => { e.target.style.display = 'none'; } })),
         el('h1', { tekst: 'Pedagoško vodstvo · IDSS i IMH' }),
         el('p', { klasa: 'podnaslov', tekst: 'Mjesečno izvještavanje i praćenje pedagoškog statusa', style: 'text-align:center' }),
+        el('div', { klasa: 'karton-lidera' },
+          el('img', { src: PROFIL_LIDER.foto, alt: PROFIL_LIDER.ime, width: '84', height: '84' }),
+          el('div', {},
+            el('b', { tekst: PROFIL_LIDER.ime }),
+            el('span', { tekst: PROFIL_LIDER.titula }),
+            el('span', { tekst: PROFIL_LIDER.funkcija }),
+            el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
+            el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
         el('div', { klasa: 'demo-traka' },
           el('button', { type: 'button', onclick: () => { Api.koristi('demo'); Api.postaviDemoUlogu('lider'); Api.Demo.prijava('lider@demo').then(nakonPrijave); }, tekst: 'Uđi kao lider (demo podaci)' }),
           el('button', { type: 'button', onclick: () => { Api.koristi('demo'); Api.postaviDemoUlogu('direktor'); Api.Demo.prijava('direktor@demo').then(nakonPrijave); }, tekst: 'Uđi kao direktor (demo podaci)' })

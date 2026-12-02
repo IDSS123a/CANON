@@ -34,6 +34,12 @@ create table if not exists lider.neradni_dani (
   naziv text not null check (char_length(btrim(naziv)) between 2 and 120)
 );
 
+-- Seed identican aplikaciji Pedagog (06_NERADNI_DANI.sql); subote i nedjelje se racunaju automatski.
+insert into lider.neradni_dani (datum, naziv) values
+  ('2026-11-25', 'Dan državnosti Bosne i Hercegovine'),
+  ('2027-01-01', 'Nova godina')
+on conflict (datum) do nothing;
+
 -- ---------- Izvještaji ----------
 create table if not exists lider.izvjestaji (
   id                 uuid primary key default gen_random_uuid(),

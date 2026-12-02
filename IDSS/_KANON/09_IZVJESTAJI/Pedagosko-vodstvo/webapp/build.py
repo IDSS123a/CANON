@@ -5,7 +5,7 @@ import pathlib, hashlib, base64, json, argparse
 r = pathlib.Path(__file__).parent; s = r / 'src'
 ap = argparse.ArgumentParser(); ap.add_argument('--url'); ap.add_argument('--kljuc'); ap.add_argument('--out')
 a = ap.parse_args()
-js = '\n'.join((s / f).read_text(encoding='utf-8') for f in ['logika.js', 'api.js', 'ui_osnova.js', 'ui_izvjestaj.js', 'ui_moduli.js'])
+js = '\n'.join((s / f).read_text(encoding='utf-8') for f in ['profil.js', 'logika.js', 'api.js', 'ui_osnova.js', 'ui_izvjestaj.js', 'ui_moduli.js'])
 js = js.replace('</script', '<\\/script')
 frame = "if(window.top!==window.self){document.documentElement.style.display='none';try{window.top.location=window.self.location}catch(e){}}"
 cfg = ''

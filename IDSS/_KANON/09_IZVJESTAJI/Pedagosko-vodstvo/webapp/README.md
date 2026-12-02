@@ -22,13 +22,17 @@ Izvorni mandati: `ACA_MANDATE_AMINA_HABUL_PEDAGOSKO_LIDERSTVO_WEB_APP_v1.0.0.md`
 ## Postavljanje Supabase-a (jednokratno)
 
 1. Supabase Dashboard → **SQL Editor** → pokrenite `supabase/ALL_001-003.sql` (ili 001, 002, 003 redom). Skripte se mogu ponavljati.
-2. **Authentication → Users → Add user**: kreirajte račune za lider i direktora (e-pošta + lozinka).
+2. **Authentication → Users → Add user**: kreirajte račune za lidera i direktora (e-pošta + lozinka):
+   - `amina.habul@outlook.com` (lider — Amina Rizvan Habul),
+   - `direktor@idss.ba` (direktor — Davor Mulalić).
+   (Račun mora prvo postojati u Auth-u; admin nalog se definiše kod primopredaje — DEC-13.)
 3. Dodijelite uloge u SQL Editoru:
    ```sql
-   select lider.idss_pv_dodaj_profil('<email>', 'Ime Prezime', 'lider', '2027-01-01');
+   select lider.idss_pv_dodaj_profil('amina.habul@outlook.com', 'Amina Rizvan Habul', 'lider', '2027-01-04');
+   select lider.idss_pv_dodaj_profil('direktor@idss.ba', 'Davor Mulalić', 'direktor', '2027-01-04');
    ```
    (posljednji argument je datum početka mandata — iz njega se računaju pregledi 30/90/180 dana; račun bez profila nema pristup).
-4. Unesite neradne dane:
+4. Neradni dani su već seed-ovani skriptom (identno aplikaciji Pedagog). Dopunite po školskom kalendaru:
    ```sql
    insert into lider.neradni_dani (datum, naziv) values ('2027-03-01', 'Dan nezavisnosti BiH');
    ```

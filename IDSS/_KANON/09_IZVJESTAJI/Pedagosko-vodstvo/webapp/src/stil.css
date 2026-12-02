@@ -30,6 +30,10 @@ label{display:block;font-size:.85rem;color:var(--ink2);margin:.55rem 0 .2rem;fon
 .prijava-kartica{background:#fff;border-radius:14px;box-shadow:var(--senka);max-width:420px;width:100%;padding:1.8rem;border-top:5px solid var(--zuta)}
 .prijava-logo{text-align:center;margin-bottom:1rem}
 .prijava h1{font-size:1.3rem;text-align:center}
+.karton-lidera{display:flex;gap:.9rem;align-items:center;background:var(--porc);border:1px solid var(--line);border-radius:var(--r);padding:.8rem;margin:1rem 0;text-align:left}
+.karton-lidera img{border-radius:50%;border:2px solid var(--plava);object-fit:cover;flex:0 0 auto}
+.karton-lidera b{display:block;font-size:1rem}
+.karton-lidera span{display:block;font-size:.83rem;color:var(--ink2)}
 .demo-traka{display:grid;gap:.5rem;margin:1rem 0}
 .demo-traka button{background:var(--blue-bg);border:1px solid var(--line);border-radius:8px;padding:.55rem}
 .demo-traka button:hover{background:var(--blue-bg);border-color:var(--blue)}
