@@ -1,5 +1,5 @@
 
-name: Deploy IDSS Pedagog and Psiholog Webapps
+name: Deploy IDSS Pedagog, Psiholog and Pedagosko-vodstvo Webapps
 
 on:
   push:
@@ -8,6 +8,7 @@ on:
     paths:
       - 'IDSS/_KANON/09_IZVJESTAJI/Pedagog/webapp/**'
       - 'IDSS/_KANON/09_IZVJESTAJI/Psiholog/webapp/**'
+      - 'IDSS/_KANON/09_IZVJESTAJI/Pedagosko-vodstvo/webapp/**'
       - '.github/workflows/deploy-pedagog.yml'
   workflow_dispatch:
 
@@ -37,6 +38,8 @@ jobs:
           cp -R "IDSS/_KANON/09_IZVJESTAJI/Pedagog/webapp/." _site/
           mkdir -p _site/Psiholog
           cp "IDSS/_KANON/09_IZVJESTAJI/Psiholog/webapp/index.html" _site/Psiholog/index.html
+          mkdir -p _site/Pedagosko-vodstvo
+          cp "IDSS/_KANON/09_IZVJESTAJI/Pedagosko-vodstvo/webapp/index.html" _site/Pedagosko-vodstvo/index.html
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
