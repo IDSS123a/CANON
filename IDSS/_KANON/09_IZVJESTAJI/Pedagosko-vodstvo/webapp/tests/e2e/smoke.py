@@ -7,8 +7,8 @@ NOT RUN in the build sandbox (no display/browser). Run locally:
 
 Checks:
   1. index.html boots without console errors (CSP intact).
-  2. Login screen renders (e-mail + password fields).
-  3. Demo login opens the dashboard and shows the KPI panel.
+  2. Login screen renders (e-mail + password fields only).
+  3. No demo buttons; no connection settings when config is embedded.
 """
 import pathlib
 import sys
@@ -30,13 +30,8 @@ with sync_playwright() as p:
 
     assert page.locator("#prijava-email").count() == 1, "login screen: e-mail field missing"
     assert page.locator("#prijava-lozinka").count() == 1, "login screen: password field missing"
-
-    page.get_by_role("button", name="U\u0111i kao lider (demo podaci)").click()
-    page.wait_for_timeout(800)
-
-    body = page.inner_text("body")
-    assert "Pedago\u0161ko vodstvo" in body, "dashboard: app title missing"
-    assert "KPI" in body.upper(), "dashboard: KPI panel missing"
+    assert page.inner_text("body").find("demo podaci") == -1, "login screen: demo buttons must be gone"
+    assert page.locator("#cfg-url").count() == 0, "login screen: connection settings must be hidden when config is embedded"
 
     browser.close()
 

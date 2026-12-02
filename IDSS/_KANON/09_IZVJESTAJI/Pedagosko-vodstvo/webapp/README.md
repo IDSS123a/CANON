@@ -36,10 +36,12 @@ Izvorni mandati: `ACA_MANDATE_AMINA_HABUL_PEDAGOSKO_LIDERSTVO_WEB_APP_v1.0.0.md`
    ```sql
    insert into lider.neradni_dani (datum, naziv) values ('2027-03-01', 'Dan nezavisnosti BiH');
    ```
-5. Otvorite `index.html` → „Postavke veze sa Supabase-om“: adresa projekta i **javni (anon) ključ** → prijava. **Nikad ne unosite `service_role` ključ.**
+5. Otvorite aplikaciju → prijava e-poštom i lozinkom (veza je već ugrađena u `index.html`).
 6. (Preporuka) U Auth postavkama isključite javnu registraciju (Sign-ups).
 
-Za čvrsto ugrađivanje veze: `python3 build.py --url https://<ref>.supabase.co --kljuc <ANON_KLJUC>` (ključ se samo ugrađuje, ne smije biti `service_role`).
+Veza se ugrađuje pri buildu: `python3 build.py --url https://<ref>.supabase.co --kljuc <ANON_KLJUC>` (ključ je javni anon/publishable — `service_role` se nikad ne ugrađuje). Panel „Postavke veze“ se prikazuje samo ako veza nije ugrađena.
+
+Demo režim (v1.0.0) je uklonjen iz korisničkog sučlja u v1.0.1 — aplikacija je isključivo produkcijska (DEC-24).
 
 ## Proces mjesečnog izvještavanja
 

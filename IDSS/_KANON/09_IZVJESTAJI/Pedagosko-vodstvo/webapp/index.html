@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-EPQAHn10VV52lXOVu9Mr3URyr8gn9Ca+wJucqM9md4E=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-uCGkKWPD1qeuUPj4SgBugDP9aL+Z7Ax/0NjF6df+MEI=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Pedagoško vodstvo</title>
 <style>
 :root{
@@ -43,9 +43,6 @@ label{display:block;font-size:.85rem;color:var(--ink2);margin:.55rem 0 .2rem;fon
 .karton-lidera img{border-radius:50%;border:2px solid var(--plava);object-fit:cover;flex:0 0 auto}
 .karton-lidera b{display:block;font-size:1rem}
 .karton-lidera span{display:block;font-size:.83rem;color:var(--ink2)}
-.demo-traka{display:grid;gap:.5rem;margin:1rem 0}
-.demo-traka button{background:var(--blue-bg);border:1px solid var(--line);border-radius:8px;padding:.55rem}
-.demo-traka button:hover{background:var(--blue-bg);border-color:var(--blue)}
 .poruka{border-radius:8px;padding:.6rem .8rem;margin:.7rem 0;font-size:.92rem}
 .poruka.greska{background:var(--red-bg);border:1px solid var(--red)}
 .poruka.uspjeh{background:var(--green-bg);border:1px solid var(--green)}
@@ -73,7 +70,6 @@ label{display:block;font-size:.85rem;color:var(--ink2);margin:.55rem 0 .2rem;fon
 .glavni{padding:1.2rem var(--gut) 3rem;max-width:1180px}
 .zaglavlje{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
 .zaglavlje h1{margin:0}
-.bilten-demo{background:var(--amber-bg);border:1px solid #d9b400;color:var(--amber);border-radius:8px;padding:.4rem .8rem;font-size:.85rem;font-weight:700}
 
 /* ---------- paneli / tabele ---------- */
 .panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--senka);padding:1rem 1.2rem;margin-bottom:1rem}
@@ -121,7 +117,7 @@ label{display:block;font-size:.85rem;color:var(--ink2);margin:.55rem 0 .2rem;fon
 
 /* ---------- štampa ---------- */
 @media print{
-  .sbar,.dugmad,.mali-dugme,.bilten-demo,.bez-stampe{display:none!important}
+  .sbar,.dugmad,.mali-dugme,.bez-stampe{display:none!important}
   .okvir{display:block}
   .glavni{max-width:none;padding:0}
   .panel{box-shadow:none;border:1px solid #999;break-inside:avoid}
@@ -405,6 +401,8 @@ const Api = (() => {
   const ISTEKLO = { ok: false, kod: 'SESIJA_ISTEKLA', poruka: 'Sesija je istekla. Prijavite se ponovo.' };
   let nacin = 'supabase';           // 'supabase' | 'demo'
   let cfg = { url: '', kljuc: '' };
+  try { const c = JSON.parse(localStorage.getItem('pv_cfg') || 'null'); if (c) cfg = { url: String(c.url || '').replace(/\/+$/, ''), kljuc: c.kljuc || '' }; } catch (e) {}
+  try { if (window.IDSS_CONFIG) { postavi(window.IDSS_CONFIG); } } catch (e) {}
   let sesija = null;                // { access, refresh, istice }
   const SS = (() => { try { return window.sessionStorage; } catch (e) { return null; } })();
   const ssGet = k => { try { return SS && SS.getItem(k); } catch (e) { return null; } };
@@ -774,17 +772,12 @@ const UI = (() => {
             el('span', { tekst: PROFIL_LIDER.funkcija }),
             el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
             el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
-        el('div', { klasa: 'demo-traka' },
-          el('button', { type: 'button', onclick: () => { Api.koristi('demo'); Api.postaviDemoUlogu('lider'); Api.Demo.prijava('lider@demo').then(nakonPrijave); }, tekst: 'Uđi kao lider (demo podaci)' }),
-          el('button', { type: 'button', onclick: () => { Api.koristi('demo'); Api.postaviDemoUlogu('direktor'); Api.Demo.prijava('direktor@demo').then(nakonPrijave); }, tekst: 'Uđi kao direktor (demo podaci)' })
-        ),
-        el('div', { klasa: 'bilten-demo', tekst: 'Demo režim koristi SINTETIČKE podatke (ostaju samo u pregledniku).' }),
-        forma, postavke
+        forma, Api.konfigurisano() ? null : postavke
       )
     ));
     try {
       const cfg = JSON.parse(localStorage.getItem('pv_cfg') || 'null');
-      if (cfg) { Api.postavi(cfg); const u = document.getElementById('cfg-url'), k = document.getElementById('cfg-kljuc'); if (u) u.value = cfg.url || ''; if (k) k.value = cfg.kljuc || ''; }
+      if (cfg) { const u = document.getElementById('cfg-url'), k = document.getElementById('cfg-kljuc'); if (u) u.value = cfg.url || ''; if (k) k.value = cfg.kljuc || ''; }
     } catch (e) {}
     if (greska) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', greska); }
   }
@@ -892,7 +885,6 @@ const UI = (() => {
     glavni.replaceChildren(
       el('div', { klasa: 'zaglavlje' },
         el('h1', { tekst: `Početna — ${L.MJESECI[stanje.mjesec - 1]} ${stanje.godina}` }),
-        Api.jeDemo() ? el('span', { klasa: 'bilten-demo', tekst: 'DEMO — sintetički podaci' }) : null,
         odabirPerioda(() => idi('pocetna'))
       ),
       upozorenja,
