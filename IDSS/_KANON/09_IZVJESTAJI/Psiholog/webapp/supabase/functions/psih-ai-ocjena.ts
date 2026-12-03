@@ -105,14 +105,36 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
   if (!uc || uc.ok !== true || !uc.izvjestaj) return greska('GRESKA_SERVERA', 'Izvještaj se trenutno ne može učitati.');
   const ulaz = JSON.stringify(pripremiUlaz(uc.izvjestaj));
   if (ulaz.length > 60000) return greska('PREVELIK_UNOS', 'Izvještaj je prevelik za AI procjenu.');
-  let ar2: any;
-  try {
-    const model = /^[a-z0-9.\-]{3,60}$/i.test(env.AI_MODEL || '') ? env.AI_MODEL : 'gemini-2.5-flash';
-    ar2 = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': kljuc, 'content-type': 'application/json' },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMSKI_UPUTSTVO }] }, contents: [{ role: 'user', parts: [{ text: `Procijeni sljedeći izvještaj.\n<izvjestaj>\n${ulaz}\n</izvjestaj>` }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192, temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } } }), signal: AbortSignal.timeout(90000) });
-  } catch { return greska('GRESKA_AI', 'AI usluga nije odgovorila na vrijeme. Pokušajte ponovo.'); }
-  if (!ar2.ok) return greska('GRESKA_AI', 'AI usluga je vratila grešku. Pokušajte ponovo kasnije.');
+  // Redoslijed modela: prvo onaj iz tajne AI_MODEL, zatim trenutno podržani; stariji modeli Google povlači ili ograničava pristup (404/403).
+  const MODELI = [...new Set([/^[a-z0-9.\-]{3,60}$/i.test(env.AI_MODEL || '') ? (env.AI_MODEL as string) : '', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'].filter(Boolean))];
+  const zahtjev = (puno: boolean) => JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMSKI_UPUTSTVO }] }, contents: [{ role: 'user', parts: [{ text: `Procijeni sljedeći izvještaj.\n<izvjestaj>\n${ulaz}\n</izvjestaj>` }] }],
+    generationConfig: puno ? { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192, temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } }
+                           : { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192 } });
+  let ar2: any = null, status = 0, poruka = '', koristen = '';
+  for (const model of MODELI) {
+    for (const puno of [true, false]) {   // 400: model ne prihvata neki parametar, pokušaj s najmanjim skupom
+      try {
+        ar2 = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': kljuc, 'content-type': 'application/json' },
+          body: zahtjev(puno), signal: AbortSignal.timeout(90000) });
+      } catch { return greska('GRESKA_AI', 'AI usluga nije odgovorila na vrijeme. Pokušajte ponovo.'); }
+      if (ar2.ok) { koristen = model; break; }
+      status = Number(ar2.status) || 0; poruka = '';
+      try { const e = await ar2.json(); poruka = String((e && e.error && e.error.message) || '').replace(/\s+/g, ' ').slice(0, 160); } catch { /* bez tijela */ }
+      console.error(`ai-ocjena: model=${model}; puno=${puno}; http=${status}; poruka=${poruka}`);
+      if (status !== 400) break;
+    }
+    if (ar2 && ar2.ok) break;
+    if (![400, 403, 404].includes(status)) break;   // 429 i 5xx: drugi model ne pomaže
+  }
+  if (!ar2 || !ar2.ok) {
+    const objasnjenje = status === 429 ? 'Potrošena je kvota AI usluge (besplatni nivo ima dnevno i minutno ograničenje). Pokušajte kasnije.'
+      : status === 404 ? 'Nijedan od AI modela nije dostupan (Google je povukao ili ograničio model).'
+      : status === 401 || status === 403 ? 'AI ključ nije prihvaćen ili nema pristup modelu.'
+      : status === 400 ? 'AI usluga je odbila zahtjev ili ključ nije ispravan.'
+      : status >= 500 ? 'AI usluga je trenutno preopterećena. Pokušajte ponovo za nekoliko minuta.'
+      : 'AI usluga je vratila grešku. Pokušajte ponovo kasnije.';
+    return greska('GRESKA_AI', `${objasnjenje} (HTTP ${status || '—'})`);
+  }
   let tijelo: any; try { tijelo = await ar2.json(); } catch { return greska('GRESKA_AI', 'Neispravan odgovor AI usluge.'); }
   const dijelovi = tijelo && Array.isArray(tijelo.candidates) && tijelo.candidates[0] && tijelo.candidates[0].content && Array.isArray(tijelo.candidates[0].content.parts) ? tijelo.candidates[0].content.parts : [];
   const tekst = dijelovi.filter((c: any) => c && typeof c.text === 'string').map((c: any) => c.text).join('\n');
@@ -122,7 +144,7 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
     console.error('ai-ocjena: neupotrebljiv odgovor; razlog=' + razlog + '; duzina=' + tekst.length);
     return greska('GRESKA_AI', `AI odgovor nije u očekivanom obliku (razlog: ${razlog}). Pokušajte ponovo.`);
   }
-  return odg({ ok: true, ocjena, izvjestaj: { id: zadnji.id, godina: zadnji.godina, mjesec: zadnji.mjesec, status: zadnji.status, podnesen_u: zadnji.podnesen_u }, model: kratko(tijelo.modelVersion || env.AI_MODEL || 'gemini', 60), generisano: new Date().toISOString() });
+  return odg({ ok: true, ocjena, izvjestaj: { id: zadnji.id, godina: zadnji.godina, mjesec: zadnji.mjesec, status: zadnji.status, podnesen_u: zadnji.podnesen_u }, model: kratko(tijelo.modelVersion || koristen || 'gemini', 60), generisano: new Date().toISOString() });
 }
 
 Deno.serve((req: Request) => obradi(req, Deno.env.toObject(), fetch));
