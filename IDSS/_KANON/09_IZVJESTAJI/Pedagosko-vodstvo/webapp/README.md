@@ -21,7 +21,8 @@ Izvorni mandati: `ACA_MANDATE_AMINA_HABUL_PEDAGOSKO_LIDERSTVO_WEB_APP_v1.0.0.md`
 
 ## Postavljanje Supabase-a (jednokratno)
 
-1. Supabase Dashboard → **SQL Editor** → pokrenite `supabase/ALL_001-003.sql` (ili 001, 002, 003 redom). Skripte se mogu ponavljati.
+1. Supabase Dashboard → **SQL Editor** → pokrenite `supabase/ALL_001-004.sql` (ili 001–004 redom). Skripte se mogu ponavljati. Ako su 001–003 već primijenjene, dovoljno je pokrenuti samo `supabase/004_public_rpc.sql`.
+   - 004 stvara javne RPC ulazne tačke `public.idss_pv_*` (isti obrazac kao Psiholog: `public.idss_psih_*`) — **nije potrebno** dodavati šemu `lider` u *Data API → Exposed schemas* (DEC-28).
 2. **Authentication → Users → Add user**: kreirajte račune za lidera i direktora (e-pošta + lozinka):
    - `amina.habul@outlook.com` (lider — Amina Rizvan Habul),
    - `direktor@idss.ba` (direktor — Davor Mulalić).
@@ -39,7 +40,7 @@ Izvorni mandati: `ACA_MANDATE_AMINA_HABUL_PEDAGOSKO_LIDERSTVO_WEB_APP_v1.0.0.md`
 5. Otvorite aplikaciju → prijava e-poštom i lozinkom (veza je već ugrađena u `index.html`).
 6. (Preporuka) U Auth postavkama isključite javnu registraciju (Sign-ups).
 
-Veza se ugrađuje pri buildu: `python3 build.py --url https://<ref>.supabase.co --kljuc <ANON_KLJUC>` (ključ je javni anon/publishable — `service_role` se nikad ne ugrađuje). Panel „Postavke veze“ se prikazuje samo ako veza nije ugrađena.
+Veza se ugrađuje pri buildu: `python3 build.py --url https://<ref>.supabase.co --kljuc <ANON_KLJUC>` (ključ je javni anon/publishable — `service_role` se nikad ne ugrađuje). Panel „Postavke veze“ ne postoji (uklonjen u v1.0.4, DEC-27).
 
 Demo režim (v1.0.0) je uklonjen iz korisničkog sučlja u v1.0.1 — aplikacija je isključivo produkcijska (DEC-24).
 

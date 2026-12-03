@@ -30,7 +30,7 @@ fi
 
 step "Static: SQL parse (pglast, if installed)"
 if python3 -c "import pglast" 2>/dev/null; then
-  for f in supabase/001_osnova.sql supabase/002_rpc.sql supabase/003_sigurnost.sql supabase/ALL_001-003.sql; do
+  for f in supabase/001_osnova.sql supabase/002_rpc.sql supabase/003_sigurnost.sql supabase/004_public_rpc.sql supabase/ALL_001-004.sql; do
     python3 - "$f" <<'PY' || fail=1
 import sys
 from pglast import parse_sql
@@ -50,7 +50,7 @@ if [ -n "${DATABASE_URL:-}" ]; then
     psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f" || fail=1
   done
 else
-  echo "NOT RUN  DATABASE_URL not set. Apply supabase/ALL_001-003.sql, then:"
+  echo "NOT RUN  DATABASE_URL not set. Apply supabase/ALL_001-004.sql, then:"
   echo "         DATABASE_URL='postgresql://...' tests/run.sh"
 fi
 
