@@ -110,7 +110,7 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
   const zahtjev = (puno: boolean) => JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMSKI_UPUTSTVO }] }, contents: [{ role: 'user', parts: [{ text: `Procijeni sljedeći izvještaj.\n<izvjestaj>\n${ulaz}\n</izvjestaj>` }] }],
     generationConfig: puno ? { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192, temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } }
                            : { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192 } });
-  let ar2: any = null, status = 0, poruka = '', koristen = '';
+  let ar2: any = null, status = 0, poruka = '', koristen = ''; const tragovi: string[] = [];
   for (const model of MODELI) {
     for (const puno of [true, false]) {   // 400: model ne prihvata neki parametar, pokušaj s najmanjim skupom
       try {
@@ -121,6 +121,7 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
       status = Number(ar2.status) || 0; poruka = '';
       try { const e = await ar2.json(); poruka = String((e && e.error && e.error.message) || '').replace(/\s+/g, ' ').slice(0, 160); } catch { /* bez tijela */ }
       console.error(`ai-ocjena: model=${model}; puno=${puno}; http=${status}; poruka=${poruka}`);
+      tragovi.push(`${model}${puno ? '' : ' (min)'}: ${status}${poruka ? ' ' + poruka.slice(0, 110) : ''}`);
       if (status !== 400) break;
     }
     if (ar2 && ar2.ok) break;
@@ -133,7 +134,7 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
       : status === 400 ? 'AI usluga je odbila zahtjev ili ključ nije ispravan.'
       : status >= 500 ? 'AI usluga je trenutno preopterećena. Pokušajte ponovo za nekoliko minuta.'
       : 'AI usluga je vratila grešku. Pokušajte ponovo kasnije.';
-    return greska('GRESKA_AI', `${objasnjenje} (HTTP ${status || '—'})`);
+    return greska('GRESKA_AI', `${objasnjenje} (HTTP ${status || '—'}) Detalji: ${tragovi.join(' | ') || 'nema'}`.slice(0, 900));
   }
   let tijelo: any; try { tijelo = await ar2.json(); } catch { return greska('GRESKA_AI', 'Neispravan odgovor AI usluge.'); }
   const dijelovi = tijelo && Array.isArray(tijelo.candidates) && tijelo.candidates[0] && tijelo.candidates[0].content && Array.isArray(tijelo.candidates[0].content.parts) ? tijelo.candidates[0].content.parts : [];
