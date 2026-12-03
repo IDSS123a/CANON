@@ -20,7 +20,13 @@ for f in src/*.js; do
 done
 
 step "Static: build index.html"
-python3 build.py || fail=1
+# UPOZORENJE: build bez --url/--kljuc ugrađuje praznu konfiguraciju i smije se
+# pisati samo u privremeni fajl — nikad direktno u index.html (DEC-27).
+if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_KEY:-}" ]; then
+  python3 build.py --url "$SUPABASE_URL" --kljuc "$SUPABASE_KEY" || fail=1
+else
+  python3 build.py --out /tmp/pv_build_check.html && echo "OK   build check (privremeni fajl — index.html netaknut)" || fail=1
+fi
 
 step "Static: SQL parse (pglast, if installed)"
 if python3 -c "import pglast" 2>/dev/null; then
@@ -48,9 +54,22 @@ else
   echo "         DATABASE_URL='postgresql://...' tests/run.sh"
 fi
 
+step "Render e2e (jsdom, clean context)"
+if node -e "require('/tmp/node_modules/jsdom')" 2>/dev/null || node -e "require('jsdom')" 2>/dev/null; then
+  NODE_PATH=/tmp/node_modules node tests/e2e/render.mjs || fail=1
+else
+  echo "NOT RUN  jsdom not installed (npm install jsdom)"
+fi
+
 step "Browser e2e (Playwright)"
 if python3 -c "import playwright" 2>/dev/null; then
-  python3 tests/e2e/smoke.py || fail=1
+  if python3 tests/e2e/smoke.py 2>/tmp/pv_smoke_err.txt; then
+    :
+  elif grep -qiE "TargetClosedError|shared librar|Playwright was just installed|Executable doesn't exist" /tmp/pv_smoke_err.txt; then
+    echo "NOT RUN  Chromium se ne može pokrenuti u ovom okruženju (nedostaju sistemske biblioteke)"
+  else
+    echo "FAIL  tests/e2e/smoke.py"; tail -20 /tmp/pv_smoke_err.txt; fail=1
+  fi
 else
   echo "NOT RUN  Playwright not installed (pip install playwright && playwright install chromium)"
 fi
