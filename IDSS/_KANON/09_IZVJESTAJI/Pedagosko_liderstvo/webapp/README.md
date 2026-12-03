@@ -1,6 +1,6 @@
 # IDSS Pedagoško liderstvo (IDSS + IMH) — web aplikacija za Aminu Habul
 
-Status: **faza M01–M04 završena, čeka prihvatanje direktora.** Kod se ne piše prije prihvatanja (mandat, tačka 25).
+Status: **faza M01–M04 završena, prihvaćeno 3. 12. 2026. direktora.** Kod se ne piše prije prihvatanja (mandat, tačka 25).
 
 | Dokument | Sadržaj |
 | --- | --- |

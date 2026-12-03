@@ -48,3 +48,21 @@ Izvor odluka: plan od 2. 12. 2026. i odgovor direktora „Slažem se sa svim. Iz
 | N-03 | QP_04 (neusaglašenosti i korektivne mjere) postoji u QMS-u. Registar preporuka i korektivnih mjera iz mandata ga treba uskladiti. | Pregledati QP_04 u M02 i uskladiti nazive i statuse. |
 | N-04 | O IMH-u nema materijala u CANON-u (nema programa, opisa poslova ni predložaka). | Poslati dokumente ili potvrditi da se IMH pokazatelji oslanjaju samo na mandat. |
 | N-05 | Upute pedagoga zabranjuju vanjske fontove, a postojeće aplikacije traže Nunito Sans s Googlea (zaštitna politika ga blokira, pa se prikazuje sistemski font). | Ugraditi font u datoteku (bez vanjskog poziva). Odluka prije M05. |
+
+## D. Potvrde direktora (3. 12. 2026.)
+
+M01–M04 su **prihvaćeni**. Uslov direktora: aplikacija mora biti vizuelno identična aplikacijama pedagoga i psihologa, uključujući vrhunsku 3D grafiku (AAA igrački elementi), prilagođenu namjeni Pedagoško liderstvo. D-02 do D-09 važe kao kod pedagoga i psihologa, prilagođeno ovoj aplikaciji.
+
+| ID | Potvrđeno | Napomena |
+| --- | --- | --- |
+| D-01 | Da, bez bodova i rangova; 3D izgled identičan | Prstenovi bodova zamijenjeni KPI statusom i napretkom izvještaja. Mandat, tačka 24 |
+| D-02 | Rok kao kod pedagoga i psihologa: 5. u narednom mjesecu, pomjeren na prvi radni dan; podesivo | Odstupa od mandata (5. radni dan); direktor je potvrdio |
+| D-03 | Isti tok kao kod pedagoga i psihologa | |
+| D-04 | Isti 3D početni ekran, bez prstenova bodova | |
+| D-05 | Bez AI ocjene u prvoj verziji | Direktor potvrdio; dodaje se naknadno uz posebnu odluku |
+| D-06 | Isti Supabase projekat, šema `pl`, isti tok objave | |
+| D-07 | Račun za Aminu tek kad direktor potvrdi e-poštu | |
+| D-08 | Bosanski nazivi i dokumentacija | |
+| D-09 | Kao kod pedagoga i psihologa; IMH memorandum i dalje OTVORENO (O-13) | |
+
+Preostala otvorena pitanja ne blokiraju iteraciju I1: O-04, O-13 do O-16, N-01 do N-05.
