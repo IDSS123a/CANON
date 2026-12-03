@@ -111,21 +111,27 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
     generationConfig: puno ? { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192, temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } }
                            : { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192 } });
   let ar2: any = null, status = 0, poruka = '', koristen = ''; const tragovi: string[] = [];
-  for (const model of MODELI) {
-    for (const puno of [true, false]) {   // 400: model ne prihvata neki parametar, pokušaj s najmanjim skupom
-      try {
-        ar2 = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': kljuc, 'content-type': 'application/json' },
-          body: zahtjev(puno), signal: AbortSignal.timeout(90000) });
-      } catch { return greska('GRESKA_AI', 'AI usluga nije odgovorila na vrijeme. Pokušajte ponovo.'); }
-      if (ar2.ok) { koristen = model; break; }
-      status = Number(ar2.status) || 0; poruka = '';
-      try { const e = await ar2.json(); poruka = String((e && e.error && e.error.message) || '').replace(/\s+/g, ' ').slice(0, 160); } catch { /* bez tijela */ }
-      console.error(`ai-ocjena: model=${model}; puno=${puno}; http=${status}; poruka=${poruka}`);
-      tragovi.push(`${model}${puno ? '' : ' (min)'}: ${status}${poruka ? ' ' + poruka.slice(0, 110) : ''}`);
-      if (status !== 400) break;
+  // Do dva kruga: 5xx (preopterećenje) se obično riješi drugim modelom ili kratkom pauzom.
+  krugovi: for (let krug = 0; krug < 2; krug++) {
+    if (krug === 1) await new Promise(r => setTimeout(r, 3000));
+    let sveSuPetsto = true;
+    for (const model of MODELI) {
+      for (const puno of [true, false]) {   // 400: model ne prihvata neki parametar, pokušaj s najmanjim skupom
+        try {
+          ar2 = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': kljuc, 'content-type': 'application/json' },
+            body: zahtjev(puno), signal: AbortSignal.timeout(60000) });
+        } catch { return greska('GRESKA_AI', 'AI usluga nije odgovorila na vrijeme. Pokušajte ponovo.'); }
+        if (ar2.ok) { koristen = model; break krugovi; }
+        status = Number(ar2.status) || 0; poruka = '';
+        try { const e = await ar2.json(); poruka = String((e && e.error && e.error.message) || '').replace(/\s+/g, ' ').slice(0, 160); } catch { /* bez tijela */ }
+        console.error(`ai-ocjena: krug=${krug}; model=${model}; puno=${puno}; http=${status}; poruka=${poruka}`);
+        tragovi.push(`${model}${puno ? '' : ' (min)'}: ${status}${poruka ? ' ' + poruka.slice(0, 110) : ''}`);
+        if (status !== 400) break;
+      }
+      if (status === 429) break krugovi;                         // kvota: drugi model ne pomaže
+      if (status < 500) sveSuPetsto = false;
     }
-    if (ar2 && ar2.ok) break;
-    if (![400, 403, 404].includes(status)) break;   // 429 i 5xx: drugi model ne pomaže
+    if (!sveSuPetsto || ![500, 502, 503, 504].includes(status)) break;
   }
   if (!ar2 || !ar2.ok) {
     const objasnjenje = status === 429 ? 'Potrošena je kvota AI usluge (besplatni nivo ima dnevno i minutno ograničenje). Pokušajte kasnije.'
