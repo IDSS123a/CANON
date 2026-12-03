@@ -182,7 +182,10 @@ const UI = (() => {
     const r = await Api.pocetna();
     if (!r.ok) { prazni(g); g.appendChild(greskaEkran(r, ruta)); return; }
     const P = r.periodi;
-    const fokus = P.find(p => p.status === 'vracen') || P.find(p => p.status === 'nacrt') || P.find(p => p.status === 'nema' && p.godina === r.tekuci_period.godina && p.mjesec === r.tekuci_period.mjesec) || P.find(p => p.id) || P[0];
+    const pbr = p => p.godina * 12 + p.mjesec, tekPb = pbr(r.tekuci_period);
+    // Izvještaj za mjesec M podnosi se do roka u mjesecu M+1: prednost ima najstariji završeni mjesec koji nije podnesen.
+    const zavrsenNepodnesen = P.filter(p => pbr(p) < tekPb && (p.status === 'nema' || p.status === 'nacrt')).sort((a, b) => pbr(a) - pbr(b))[0];
+    const fokus = P.find(p => p.status === 'vracen') || zavrsenNepodnesen || P.find(p => p.status === 'nacrt') || P.find(p => p.status === 'nema' && p.godina === r.tekuci_period.godina && p.mjesec === r.tekuci_period.mjesec) || P.find(p => p.id) || P[0];
     let izv = null;
     if (fokus && fokus.id) { const u = await Api.ucitaj({ id: fokus.id }); if (u.ok) izv = u.izvjestaj; }
     const model = izv ? modelBodova(izv) : { ukupno: 0, max: 900, po_grupama: {} };
@@ -192,7 +195,7 @@ const UI = (() => {
 
     // hero
     const platno = h('div', { class: 'platno' });
-    const akcija = !fokus ? null : fokus.status === 'nema' ? h('a', { class: 'dugme zlato', href: `#/novi/${fokus.godina}/${fokus.mjesec}` }, 'Započni izvještaj')
+    const akcija = !fokus ? null : fokus.status === 'nema' ? h('a', { class: 'dugme zlato', href: `#/novi/${fokus.godina}/${fokus.mjesec}` }, 'Započni izvještaj za ' + U.naslovPerioda(fokus.godina, fokus.mjesec).toLowerCase())
       : (fokus.status === 'nacrt' || fokus.status === 'vracen') ? h('a', { class: 'dugme zlato', href: '#/izvjestaj/' + fokus.id }, fokus.status === 'vracen' ? 'Dopuni izvještaj' : 'Nastavi uređivanje')
       : h('a', { class: 'dugme zlato', href: '#/izvjestaj/' + fokus.id }, 'Otvori izvještaj');
     const konacno = izv && izv.bodovi && izv.bodovi.konacno;

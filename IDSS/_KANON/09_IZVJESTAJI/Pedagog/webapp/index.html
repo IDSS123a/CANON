@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xUVfSh4GcLUvCbjpzvvvBaXfM0L8pNLVMISyTYaoRAs=' 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-t+wG8DUkQ8mLWz9Z4Gx6KYU69UArY7GpTeiglskL7Q8=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-jk6wEm6KobXja4QG/8K9s/AyGgzDsEA1a8Yq69cQEnw='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-jk6wEm6KobXja4QG/8K9s/AyGgzDsEA1a8Yq69cQEnw=' 'sha256-c2R82tO1cgCeeB0Qt5WT7sXAZTSeX6N/zUhZj8IKh84=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-xUVfSh4GcLUvCbjpzvvvBaXfM0L8pNLVMISyTYaoRAs='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Pedagog · Mjesečni izvještaj</title>
 <style>
 :root{
@@ -1761,7 +1761,10 @@ const UI = (() => {
     const r = await Api.pocetna();
     if (!r.ok) { prazni(g); g.appendChild(greskaEkran(r, ruta)); return; }
     const P = r.periodi;
-    const fokus = P.find(p => p.status === 'vracen') || P.find(p => p.status === 'nacrt') || P.find(p => p.status === 'nema' && p.godina === r.tekuci_period.godina && p.mjesec === r.tekuci_period.mjesec) || P.find(p => p.id) || P[0];
+    const pbr = p => p.godina * 12 + p.mjesec, tekPb = pbr(r.tekuci_period);
+    // Izvještaj za mjesec M podnosi se do roka u mjesecu M+1: prednost ima najstariji završeni mjesec koji nije podnesen.
+    const zavrsenNepodnesen = P.filter(p => pbr(p) < tekPb && (p.status === 'nema' || p.status === 'nacrt')).sort((a, b) => pbr(a) - pbr(b))[0];
+    const fokus = P.find(p => p.status === 'vracen') || zavrsenNepodnesen || P.find(p => p.status === 'nacrt') || P.find(p => p.status === 'nema' && p.godina === r.tekuci_period.godina && p.mjesec === r.tekuci_period.mjesec) || P.find(p => p.id) || P[0];
     let izv = null;
     if (fokus && fokus.id) { const u = await Api.ucitaj({ id: fokus.id }); if (u.ok) izv = u.izvjestaj; }
     const model = izv ? modelBodova(izv) : { ukupno: 0, max: 900, po_grupama: {} };
@@ -1771,7 +1774,7 @@ const UI = (() => {
 
     // hero
     const platno = h('div', { class: 'platno' });
-    const akcija = !fokus ? null : fokus.status === 'nema' ? h('a', { class: 'dugme zlato', href: `#/novi/${fokus.godina}/${fokus.mjesec}` }, 'Započni izvještaj')
+    const akcija = !fokus ? null : fokus.status === 'nema' ? h('a', { class: 'dugme zlato', href: `#/novi/${fokus.godina}/${fokus.mjesec}` }, 'Započni izvještaj za ' + U.naslovPerioda(fokus.godina, fokus.mjesec).toLowerCase())
       : (fokus.status === 'nacrt' || fokus.status === 'vracen') ? h('a', { class: 'dugme zlato', href: '#/izvjestaj/' + fokus.id }, fokus.status === 'vracen' ? 'Dopuni izvještaj' : 'Nastavi uređivanje')
       : h('a', { class: 'dugme zlato', href: '#/izvjestaj/' + fokus.id }, 'Otvori izvještaj');
     const konacno = izv && izv.bodovi && izv.bodovi.konacno;
