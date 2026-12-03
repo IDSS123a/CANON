@@ -56,11 +56,18 @@ Izvještaj ima obavezne cjeline A–N (mandat §5.3), uključujući centralnu an
 ## Provjere
 
 ```bash
-python3 build.py                          # sastavlja index.html iz src/
-bash tests/run.sh                         # statika uvijek; SQL asercije uz DATABASE_URL
-python3 tests/e2e/smoke.py                # Playwright (opcionalno)
-node --check src/logika.js                # sintaksa
+SUPABASE_URL='https://<ref>.supabase.co' SUPABASE_KEY='<anon>' \
+  python3 build.py                        # RELEASE: ugrađuje vezu u index.html
+python3 build.py --out /tmp/check.html   # BEZ parametara: nikad ne pisati u index.html!
+bash tests/run.sh                        # statika + render e2e (jsdom); SQL asercije uz DATABASE_URL
+node tests/e2e/render.mjs                # render e2e (npm install jsdom)
+python3 tests/e2e/smoke.py               # Playwright (opcionalno)
+node --check src/logika.js               # sintaksa
 ```
+
+> **UPOZORENJE (DEC-27):** `python3 build.py` bez `--url/--kljuc` ugrađuje praznu
+> konfiguraciju. Nikad ga ne pokretati bez `--out` na putanji produkcijskog
+> `index.html` — tako je v1.0.1–v1.0.3 tiho izgubila ugrađenu vezu.
 
 ## Objava (GitHub Pages)
 

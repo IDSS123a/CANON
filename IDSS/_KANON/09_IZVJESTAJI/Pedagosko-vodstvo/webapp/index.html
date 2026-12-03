@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-TyVOi/PprVhemIsyIlUVB05pfmbxF7ps/nVMpPG51h4=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-IP63V4ZC70Q+gXRWUC2GdQT/CEv9cUbPdzulgRSqj0E=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-KB1i8ryA3cmPiE4wlbzcgBXp81PBJvZ6oPZbLkHhtqE='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Pedagoško vodstvo</title>
 <style>
 
@@ -610,6 +610,7 @@ td.ucinak{font-variant-numeric:tabular-nums;font-weight:700}
 <noscript><p style="padding:1rem">Za rad aplikacije potrebno je uključiti JavaScript.</p></noscript>
 <div id="aplikacija"></div>
 <script>if(window.top!==window.self){document.documentElement.style.display='none';try{window.top.location=window.self.location}catch(e){}}</script>
+<script>window.IDSS_CONFIG={"url": "https://mundbastjijqnhpvdtzj.supabase.co", "kljuc": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im11bmRiYXN0amlqcW5ocHZkdHpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MTUwMjgsImV4cCI6MjEwNzQ5MTAyOH0.heAD1dBGnagNd98Np0HuiBE-FEWHXBiDeVZnfHmmOzE"};</script>
 <script>/* =====================================================================
    KARTON LIDERA — podaci potvrčeni od direktora (Davor Mulalić).
    Fotografija je ugračena kao data URI (CSP: img-src data:).
@@ -1202,7 +1203,7 @@ const UI = (() => {
         Api.Demo.prijava(email).then(r => { if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); } });
         return;
       }
-      if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Unesite adresu Supabase projekta i javni (anon) ključ u postavkama veze.'); return; }
+      if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); return; }
       const r = await Api.prijava(email, lozinka);
       if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); }
     }},
@@ -1210,21 +1211,6 @@ const UI = (() => {
       el('div', { klasa: 'polje' }, el('label', { for: 'prijava-lozinka', tekst: 'Lozinka' }), el('input', { id: 'prijava-lozinka', type: 'password', autocomplete: 'current-password', required: true })),
       greskaOkvir,
       el('button', { klasa: 'dugme zlato', type: 'submit', tekst: 'Prijavi se' })
-    );
-
-    const postavke = el('details', {},
-      el('summary', { tekst: 'Postavke veze sa Supabase-om' }),
-      el('label', { tekst: 'Adresa projekta (https://<ref>.supabase.co)' }),
-      el('input', { id: 'cfg-url', placeholder: 'https://xxxx.supabase.co' }),
-      el('label', { tekst: 'Javni (anon/publishable) ključ — nikad service_role' }),
-      el('input', { id: 'cfg-kljuc', type: 'password', placeholder: 'ey...' }),
-      el('div', { klasa: 'dugmad' }, el('button', { klasa: 'dugme sporedno', type: 'button', tekst: 'Sačuvaj vezu', onclick: () => {
-        const url = document.getElementById('cfg-url').value.trim();
-        const kljuc = document.getElementById('cfg-kljuc').value.trim();
-        try { localStorage.setItem('pv_cfg', JSON.stringify({ url, kljuc })); } catch (e) {}
-        Api.postavi({ url, kljuc });
-        greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'uspjeh', 'Veza je sačuvana u ovom pregledniku.');
-      }}))
     );
 
     app().replaceChildren(el('div', { klasa: 'prijava-omot' },
@@ -1240,12 +1226,9 @@ const UI = (() => {
             el('span', { tekst: PROFIL_LIDER.funkcija }),
             el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
             el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
-        forma, Api.konfigurisano() ? null : postavke
+        forma
     )));
-    try {
-      const cfg = JSON.parse(localStorage.getItem('pv_cfg') || 'null');
-      if (cfg) { const u = document.getElementById('cfg-url'), k = document.getElementById('cfg-kljuc'); if (u) u.value = cfg.url || ''; if (k) k.value = cfg.kljuc || ''; }
-    } catch (e) {}
+    if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); }
     if (greska) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', greska); }
   }
 
