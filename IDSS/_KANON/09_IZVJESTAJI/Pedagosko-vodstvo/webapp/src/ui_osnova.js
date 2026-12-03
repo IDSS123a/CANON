@@ -60,12 +60,10 @@ const UI = (() => {
       const r = await Api.prijava(email, lozinka);
       if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); }
     }},
-      el('label', { klasa: 'obavezno', tekst: 'E-pošta' }),
-      el('input', { id: 'prijava-email', type: 'email', autocomplete: 'username', required: true }),
-      el('label', { klasa: 'obavezno', tekst: 'Lozinka' }),
-      el('input', { id: 'prijava-lozinka', type: 'password', autocomplete: 'current-password', required: true }),
+      el('div', { klasa: 'polje' }, el('label', { for: 'prijava-email', tekst: 'E-pošta' }), el('input', { id: 'prijava-email', type: 'email', autocomplete: 'username', required: true })),
+      el('div', { klasa: 'polje' }, el('label', { for: 'prijava-lozinka', tekst: 'Lozinka' }), el('input', { id: 'prijava-lozinka', type: 'password', autocomplete: 'current-password', required: true })),
       greskaOkvir,
-      el('div', { klasa: 'dugmad' }, el('button', { klasa: 'dugme', type: 'submit', tekst: 'Prijava' }))
+      el('button', { klasa: 'dugme zlato', type: 'submit', tekst: 'Prijavi se' })
     );
 
     const postavke = el('details', {},
@@ -85,7 +83,7 @@ const UI = (() => {
 
     app().replaceChildren(el('div', { klasa: 'prijava-omot' },
       el('div', { klasa: 'prijava' },
-        el('div', { klasa: 'prijava-logo' }, el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', height: '52', onerror: e => { e.target.style.display = 'none'; } })),
+        el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', onerror: e => { e.target.style.display = 'none'; } }),
         el('h1', { tekst: 'Pedagoško vodstvo · IDSS i IMH' }),
         el('p', { klasa: 'podnaslov', tekst: 'Mjesečno izvještavanje i praćenje pedagoškog statusa', style: 'text-align:center' }),
         el('div', { klasa: 'karton-lidera' },
