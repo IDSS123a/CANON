@@ -17,6 +17,7 @@ const CORS = {
 };
 const odg = (tijelo: unknown, status = 200) =>
   new Response(JSON.stringify(tijelo), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+const VERZIJA = 'v4';   // prikazuje se uz grešku AI usluge: služi da se vidi koja je verzija funkcije objavljena
 const greska = (kod: string, poruka: string, status = 200) => odg({ ok: false, kod, poruka }, status);
 
 const SISTEMSKI_UPUTSTVO = `Ti si iskusni školski psiholog-stručnjak i savjetnik direktora privatne osnovne škole (IDSS — Internationale Deutsche Schule Sarajevo, Bosna i Hercegovina). Direktor ti dostavlja POSLJEDNJI mjesečni izvještaj školskog psihologa. Tvoj zadatak je visokostručna, nepristrasna i konkretna procjena tog izvještaja i preporuka direktoru.
@@ -106,7 +107,7 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
   const ulaz = JSON.stringify(pripremiUlaz(uc.izvjestaj));
   if (ulaz.length > 60000) return greska('PREVELIK_UNOS', 'Izvještaj je prevelik za AI procjenu.');
   // Redoslijed modela: prvo onaj iz tajne AI_MODEL, zatim trenutno podržani; stariji modeli Google povlači ili ograničava pristup (404/403).
-  const MODELI = [...new Set([/^[a-z0-9.\-]{3,60}$/i.test(env.AI_MODEL || '') ? (env.AI_MODEL as string) : '', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'].filter(Boolean))];
+  const MODELI = [...new Set([/^[a-z0-9.\-]{3,60}$/i.test(env.AI_MODEL || '') ? (env.AI_MODEL as string) : '', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'].filter(Boolean))];
   const zahtjev = (puno: boolean) => JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMSKI_UPUTSTVO }] }, contents: [{ role: 'user', parts: [{ text: `Procijeni sljedeći izvještaj.\n<izvjestaj>\n${ulaz}\n</izvjestaj>` }] }],
     generationConfig: puno ? { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192, temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } }
                            : { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192 } });
@@ -140,7 +141,7 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
       : status === 400 ? 'AI usluga je odbila zahtjev ili ključ nije ispravan.'
       : status >= 500 ? 'AI usluga je trenutno preopterećena. Pokušajte ponovo za nekoliko minuta.'
       : 'AI usluga je vratila grešku. Pokušajte ponovo kasnije.';
-    return greska('GRESKA_AI', `${objasnjenje} (HTTP ${status || '—'}) Detalji: ${tragovi.join(' | ') || 'nema'}`.slice(0, 900));
+    return greska('GRESKA_AI', `${objasnjenje} (HTTP ${status || '—'}) Detalji: ${tragovi.join(' | ') || 'nema'}`.slice(0, 900) + ` [funkcija ${VERZIJA}]`);
   }
   let tijelo: any; try { tijelo = await ar2.json(); } catch { return greska('GRESKA_AI', 'Neispravan odgovor AI usluge.'); }
   const dijelovi = tijelo && Array.isArray(tijelo.candidates) && tijelo.candidates[0] && tijelo.candidates[0].content && Array.isArray(tijelo.candidates[0].content.parts) ? tijelo.candidates[0].content.parts : [];
@@ -151,7 +152,7 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
     console.error('ai-ocjena: neupotrebljiv odgovor; razlog=' + razlog + '; duzina=' + tekst.length);
     return greska('GRESKA_AI', `AI odgovor nije u očekivanom obliku (razlog: ${razlog}). Pokušajte ponovo.`);
   }
-  return odg({ ok: true, ocjena, izvjestaj: { id: zadnji.id, godina: zadnji.godina, mjesec: zadnji.mjesec, status: zadnji.status, podnesen_u: zadnji.podnesen_u }, model: kratko(tijelo.modelVersion || koristen || 'gemini', 60), generisano: new Date().toISOString() });
+  return odg({ ok: true, ocjena, izvjestaj: { id: zadnji.id, godina: zadnji.godina, mjesec: zadnji.mjesec, status: zadnji.status, podnesen_u: zadnji.podnesen_u }, model: kratko(tijelo.modelVersion || koristen || 'gemini', 60), verzija: VERZIJA, generisano: new Date().toISOString() });
 }
 
 Deno.serve((req: Request) => obradi(req, Deno.env.toObject(), fetch));
