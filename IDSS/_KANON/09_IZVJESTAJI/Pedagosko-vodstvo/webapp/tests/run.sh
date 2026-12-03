@@ -61,6 +61,13 @@ else
   echo "NOT RUN  jsdom not installed (npm install jsdom)"
 fi
 
+step "Router e2e (jsdom, all 15 screens)"
+if node -e "require('/tmp/node_modules/jsdom')" 2>/dev/null || node -e "require('jsdom')" 2>/dev/null; then
+  NODE_PATH=/tmp/node_modules node tests/e2e/router.mjs || fail=1
+else
+  echo "NOT RUN  jsdom not installed (npm install jsdom)"
+fi
+
 step "Browser e2e (Playwright)"
 if python3 -c "import playwright" 2>/dev/null; then
   if python3 tests/e2e/smoke.py 2>/tmp/pv_smoke_err.txt; then

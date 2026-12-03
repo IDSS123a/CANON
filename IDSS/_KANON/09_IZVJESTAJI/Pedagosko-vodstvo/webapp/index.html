@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-IP63V4ZC70Q+gXRWUC2GdQT/CEv9cUbPdzulgRSqj0E=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-KB1i8ryA3cmPiE4wlbzcgBXp81PBJvZ6oPZbLkHhtqE='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-tdmRNCVME+JtI+fydMgcP2JVY48b2aUKDUJuXsinnYU=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-KB1i8ryA3cmPiE4wlbzcgBXp81PBJvZ6oPZbLkHhtqE='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Pedagoško vodstvo</title>
 <style>
 
@@ -1283,11 +1283,11 @@ const UI = (() => {
     stanje.kabinet = kabinet;
     okvir();
     const glavni = document.getElementById('glavni');
-    const ekrani = { pocetna: ekranPocetna, izvjestaj: ekranIzvjestaj, idss: () => Moduli.ekranUstanova('IDSS'), imh: () => Moduli.ekranUstanova('IMH'),
+    const ekrani = { pocetna: ekranPocetna, izvjestaj: UI.ekranIzvjestaj, idss: Moduli.ekranUstanova('IDSS'), imh: Moduli.ekranUstanova('IMH'),
       harmonizacija: Moduli.ekranHarmonizacija, mentorstvo: Moduli.ekranMentorstvo, radionice: Moduli.ekranRadionice,
       potencijali: Moduli.ekranPotencijali, tranzicije: Moduli.ekranTranzicije, preporuke: Moduli.ekranPreporuke,
       rizici: Moduli.ekranRizici, kalendar: ekranKalendar, arhiva: ekranArhiva, pregledi: Moduli.ekranPregledi, admin: ekranAdmin };
-    ekrani[kabinet](glavni).catch(g => { glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
+    Promise.resolve(ekrani[kabinet](glavni)).catch(g => { glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
   }
 
   /* ---------- POČETNA ---------- */
