@@ -136,11 +136,11 @@ const UI = (() => {
     stanje.kabinet = kabinet;
     okvir();
     const glavni = document.getElementById('glavni');
-    const ekrani = { pocetna: ekranPocetna, izvjestaj: ekranIzvjestaj, idss: () => Moduli.ekranUstanova('IDSS'), imh: () => Moduli.ekranUstanova('IMH'),
+    const ekrani = { pocetna: ekranPocetna, izvjestaj: UI.ekranIzvjestaj, idss: Moduli.ekranUstanova('IDSS'), imh: Moduli.ekranUstanova('IMH'),
       harmonizacija: Moduli.ekranHarmonizacija, mentorstvo: Moduli.ekranMentorstvo, radionice: Moduli.ekranRadionice,
       potencijali: Moduli.ekranPotencijali, tranzicije: Moduli.ekranTranzicije, preporuke: Moduli.ekranPreporuke,
       rizici: Moduli.ekranRizici, kalendar: ekranKalendar, arhiva: ekranArhiva, pregledi: Moduli.ekranPregledi, admin: ekranAdmin };
-    ekrani[kabinet](glavni).catch(g => { glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
+    Promise.resolve(ekrani[kabinet](glavni)).catch(g => { glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
   }
 
   /* ---------- POČETNA ---------- */
