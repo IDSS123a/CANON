@@ -17,7 +17,7 @@ const CORS = {
 };
 const odg = (tijelo: unknown, status = 200) =>
   new Response(JSON.stringify(tijelo), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
-const VERZIJA = 'v4';   // prikazuje se uz grešku AI usluge: služi da se vidi koja je verzija funkcije objavljena
+const VERZIJA = 'v6';   // prikazuje se uz grešku AI usluge: služi da se vidi koja je verzija funkcije objavljena
 const greska = (kod: string, poruka: string, status = 200) => odg({ ok: false, kod, poruka }, status);
 
 const SISTEMSKI_UPUTSTVO = `Ti si iskusni školski psiholog-stručnjak i savjetnik direktora privatne osnovne škole (IDSS — Internationale Deutsche Schule Sarajevo, Bosna i Hercegovina). Direktor ti dostavlja POSLJEDNJI mjesečni izvještaj školskog psihologa. Tvoj zadatak je visokostručna, nepristrasna i konkretna procjena tog izvještaja i preporuka direktoru.
@@ -82,6 +82,76 @@ function obradiOdgovor(tekst: string) {
   return rez.sazetak && rez.preporuka_direktoru.obrazlozenje ? rez : null;
 }
 
+/* ---------- v6: poziv modela s odgovorom u dijelovima (dijagnostika N-02, 04.12.2026.) ----------
+   Odgovor se prima kako stiže (streamGenerateContent, SSE). Bilježe se SAMO brojevi (vrijeme do prvog dijela,
+   broj dijelova i znakova, razlog završetka, tokeni „razmišljanja“ i izlaza), nikad sadržaj izvještaja ni odgovora.
+   Model koji upadne u ponavljanje ili predug odgovor prekida se odmah i red prelazi na sljedeći model. */
+interface Metrika { model: string; ms_prvi: number | null; ms: number; dijelova: number; znakova: number; kraj: string; misli: number | null; izlaz: number | null; verzija_modela: string }
+interface Pokusaj { status: number; tekst: string; poruka: string; razlog: string; m: Metrika }
+const MAKS_ZNAKOVA = 40000;   // ispravan odgovor je ograničen shemom (~15 000 znakova); više od ovoga je odbjegla generacija
+/** Tekst koji se ponavlja: posljednjih 200 znakova javlja se bar 4 puta u posljednjih 4000. */
+function ponavljanje(t: string): boolean {
+  if (t.length < 3000) return false;
+  const rep = t.slice(-200), prozor = t.slice(-4000);
+  let n = 0, i = prozor.indexOf(rep);
+  while (i >= 0 && n < 4) { n++; i = prozor.indexOf(rep, i + 1); }
+  return n >= 4;
+}
+async function pozoviModel(f: Fetch, kljuc: string, model: string, tijelo: string, rokMs: number): Promise<Pokusaj> {
+  const t0 = Date.now(), ctl = new AbortController();
+  const m: Metrika = { model, ms_prvi: null, ms: 0, dijelova: 0, znakova: 0, kraj: '', misli: null, izlaz: null, verzija_modela: '' };
+  let status = 0, tekst = '', poruka = '', razlog = '', istekao = false, citac: any = null;
+  const tajmer = setTimeout(() => { istekao = true; ctl.abort(); if (citac) Promise.resolve().then(() => citac.cancel()).catch(() => { /* već zatvoren */ }); }, rokMs);
+  const obradiDio = (o: any) => {
+    m.dijelova++;
+    const c = o && Array.isArray(o.candidates) ? o.candidates[0] : null;
+    const dijelovi = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : [];
+    for (const p of dijelovi) if (p && typeof p.text === 'string' && !p.thought) tekst += p.text;
+    if (c && c.finishReason) m.kraj = String(c.finishReason).slice(0, 40);
+    if (o && o.promptFeedback && o.promptFeedback.blockReason) m.kraj = ('BLOKIRANO:' + o.promptFeedback.blockReason).slice(0, 40);
+    if (o && o.usageMetadata) {
+      if (typeof o.usageMetadata.thoughtsTokenCount === 'number') m.misli = o.usageMetadata.thoughtsTokenCount;
+      if (typeof o.usageMetadata.candidatesTokenCount === 'number') m.izlaz = o.usageMetadata.candidatesTokenCount;
+    }
+    if (o && typeof o.modelVersion === 'string') m.verzija_modela = o.modelVersion.slice(0, 60);
+  };
+  try {
+    const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'x-goog-api-key': kljuc, 'content-type': 'application/json' }, body: tijelo, signal: ctl.signal });
+    status = Number(r.status) || 0;
+    if (!r.ok) {
+      razlog = 'http';
+      try { const e = await r.json(); poruka = String((e && e.error && e.error.message) || '').replace(/\s+/g, ' ').slice(0, 160); } catch { /* bez tijela */ }
+    } else if (!r.body || typeof r.body.getReader !== 'function') {
+      try { const o = await r.json(); m.ms_prvi = Date.now() - t0; for (const x of (Array.isArray(o) ? o : [o])) obradiDio(x); } catch { razlog = 'neispravan odgovor'; }
+    } else {
+      citac = r.body.getReader(); const dek = new TextDecoder(); let buf = '';
+      citanje: for (;;) {
+        const { value, done } = await citac.read();
+        if (done) break;
+        if (m.ms_prvi === null) m.ms_prvi = Date.now() - t0;
+        buf += dek.decode(value, { stream: true });
+        let k: number;
+        while ((k = buf.indexOf('\n')) >= 0) {
+          const red = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+          if (!red.startsWith('data:')) continue;
+          let o: any; try { o = JSON.parse(red.slice(5)); } catch { continue; }
+          obradiDio(o);
+          if (tekst.length > MAKS_ZNAKOVA || ponavljanje(tekst)) {
+            razlog = tekst.length > MAKS_ZNAKOVA ? 'predug odgovor' : 'ponavljanje teksta';
+            Promise.resolve().then(() => citac.cancel()).catch(() => { /* već zatvoren */ });
+            ctl.abort();
+            break citanje;
+          }
+        }
+      }
+    }
+  } catch { if (!razlog) razlog = istekao ? 'isteklo vrijeme' : 'mrežna greška'; }
+  finally { clearTimeout(tajmer); }
+  if (istekao && !razlog) razlog = 'isteklo vrijeme';
+  m.ms = Date.now() - t0; m.znakova = tekst.length;
+  return { status, tekst, poruka, razlog, m };
+}
+
 async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return greska('METODA', 'Dozvoljen je samo POST.', 405);
@@ -111,48 +181,50 @@ async function obradi(req: Request, env: Okolina, f: Fetch): Promise<Response> {
   const zahtjev = (puno: boolean) => JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMSKI_UPUTSTVO }] }, contents: [{ role: 'user', parts: [{ text: `Procijeni sljedeći izvještaj.\n<izvjestaj>\n${ulaz}\n</izvjestaj>` }] }],
     generationConfig: puno ? { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192, temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } }
                            : { responseMimeType: 'application/json', responseSchema: SHEMA, maxOutputTokens: 8192 } });
-  let ar2: any = null, status = 0, poruka = '', koristen = ''; const tragovi: string[] = [];
+  // Ukupni vremenski okvir: model koji ne odgovori prepušta red sljedećem. Okvir (85 s) je kraći od vremena čekanja
+  // objavljene stranice (100 s), tako da direktor uvijek dobije odgovor funkcije, a ne grešku mreže.
+  const KRAJ = Date.now() + 85000;
+  let ocjena: any = null, uspjeh: Pokusaj | null = null, status = 0, isteklo = false, neupotrebljiv = false; const tragovi: string[] = [];
   // Do dva kruga: 5xx (preopterećenje) se obično riješi drugim modelom ili kratkom pauzom.
   krugovi: for (let krug = 0; krug < 2; krug++) {
     if (krug === 1) await new Promise(r => setTimeout(r, 3000));
     let sveSuPetsto = true;
     for (const model of MODELI) {
       for (const puno of [true, false]) {   // 400: model ne prihvata neki parametar, pokušaj s najmanjim skupom
-        try {
-          ar2 = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': kljuc, 'content-type': 'application/json' },
-            body: zahtjev(puno), signal: AbortSignal.timeout(60000) });
-        } catch { return greska('GRESKA_AI', 'AI usluga nije odgovorila na vrijeme. Pokušajte ponovo.'); }
-        if (ar2.ok) { koristen = model; break krugovi; }
-        status = Number(ar2.status) || 0; poruka = '';
-        try { const e = await ar2.json(); poruka = String((e && e.error && e.error.message) || '').replace(/\s+/g, ' ').slice(0, 160); } catch { /* bez tijela */ }
-        console.error(`ai-ocjena: krug=${krug}; model=${model}; puno=${puno}; http=${status}; poruka=${poruka}`);
-        tragovi.push(`${model}${puno ? '' : ' (min)'}: ${status}${poruka ? ' ' + poruka.slice(0, 110) : ''}`);
+        const preostalo = KRAJ - Date.now();
+        if (preostalo < 5000) { isteklo = true; break krugovi; }
+        const p = await pozoviModel(f, kljuc, model, zahtjev(puno), Math.min(45000, preostalo));
+        if (p.status >= 200 && p.status < 300 && !p.razlog) {
+          ocjena = obradiOdgovor(p.tekst);
+          if (ocjena) { uspjeh = p; console.error(`ai-ocjena: krug=${krug}; puno=${puno}; uspjeh; ${JSON.stringify(p.m)}`); break krugovi; }
+          p.razlog = `neupotrebljiv odgovor (${p.m.kraj || 'nepoznat'})`;
+        }
+        console.error(`ai-ocjena: krug=${krug}; puno=${puno}; http=${p.status}; razlog=${p.razlog}; ${JSON.stringify(p.m)}${p.poruka ? '; poruka=' + p.poruka : ''}`);
+        const http = p.razlog === 'http';
+        status = http ? p.status : 0;
+        isteklo = p.razlog === 'isteklo vrijeme' || p.razlog === 'mrežna greška';
+        neupotrebljiv = !http && !isteklo;
+        tragovi.push(`${model}${puno ? '' : ' (min)'}: ` + (http ? `${p.status}${p.poruka ? ' ' + p.poruka.slice(0, 110) : ''}`
+          : `${p.razlog}${p.m.ms_prvi === null ? ', bez prvog dijela' : `, prvi dio ${Math.round(p.m.ms_prvi / 1000)} s, ${p.m.znakova} znakova`}`));
         if (status !== 400) break;
       }
       if (status === 429) break krugovi;                         // kvota: drugi model ne pomaže
-      if (status < 500) sveSuPetsto = false;
+      if (status !== 0 && status < 500) sveSuPetsto = false;
     }
-    if (!sveSuPetsto || ![500, 502, 503, 504].includes(status)) break;
+    if (!sveSuPetsto || !(status === 0 || [500, 502, 503, 504].includes(status))) break;
   }
-  if (!ar2 || !ar2.ok) {
+  if (!ocjena || !uspjeh) {
     const objasnjenje = status === 429 ? 'Potrošena je kvota AI usluge (besplatni nivo ima dnevno i minutno ograničenje). Pokušajte kasnije.'
       : status === 404 ? 'Nijedan od AI modela nije dostupan (Google je povukao ili ograničio model).'
       : status === 401 || status === 403 ? 'AI ključ nije prihvaćen ili nema pristup modelu.'
       : status === 400 ? 'AI usluga je odbila zahtjev ili ključ nije ispravan.'
       : status >= 500 ? 'AI usluga je trenutno preopterećena. Pokušajte ponovo za nekoliko minuta.'
+      : isteklo ? 'AI usluga nije odgovorila na vrijeme. Pokušajte ponovo.'
+      : neupotrebljiv ? 'AI odgovor nije u očekivanom obliku. Pokušajte ponovo.'
       : 'AI usluga je vratila grešku. Pokušajte ponovo kasnije.';
     return greska('GRESKA_AI', `${objasnjenje} (HTTP ${status || '—'}) Detalji: ${tragovi.join(' | ') || 'nema'}`.slice(0, 900) + ` [funkcija ${VERZIJA}]`);
   }
-  let tijelo: any; try { tijelo = await ar2.json(); } catch { return greska('GRESKA_AI', 'Neispravan odgovor AI usluge.'); }
-  const dijelovi = tijelo && Array.isArray(tijelo.candidates) && tijelo.candidates[0] && tijelo.candidates[0].content && Array.isArray(tijelo.candidates[0].content.parts) ? tijelo.candidates[0].content.parts : [];
-  const tekst = dijelovi.filter((c: any) => c && typeof c.text === 'string').map((c: any) => c.text).join('\n');
-  const ocjena = obradiOdgovor(tekst);
-  if (!ocjena) {
-    const razlog = String((tijelo && tijelo.candidates && tijelo.candidates[0] && tijelo.candidates[0].finishReason) || (tijelo && tijelo.promptFeedback && tijelo.promptFeedback.blockReason) || 'nepoznat').slice(0, 40);
-    console.error('ai-ocjena: neupotrebljiv odgovor; razlog=' + razlog + '; duzina=' + tekst.length);
-    return greska('GRESKA_AI', `AI odgovor nije u očekivanom obliku (razlog: ${razlog}). Pokušajte ponovo.`);
-  }
-  return odg({ ok: true, ocjena, izvjestaj: { id: zadnji.id, godina: zadnji.godina, mjesec: zadnji.mjesec, status: zadnji.status, podnesen_u: zadnji.podnesen_u }, model: kratko(tijelo.modelVersion || koristen || 'gemini', 60), verzija: VERZIJA, generisano: new Date().toISOString() });
+  return odg({ ok: true, ocjena, izvjestaj: { id: zadnji.id, godina: zadnji.godina, mjesec: zadnji.mjesec, status: zadnji.status, podnesen_u: zadnji.podnesen_u }, model: kratko(uspjeh.m.verzija_modela || uspjeh.m.model || 'gemini', 60), verzija: VERZIJA, generisano: new Date().toISOString() });
 }
 
 Deno.serve((req: Request) => obradi(req, Deno.env.toObject(), fetch));
