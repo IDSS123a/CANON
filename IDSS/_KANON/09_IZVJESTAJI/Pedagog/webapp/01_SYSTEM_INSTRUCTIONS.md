@@ -27,12 +27,13 @@ This project is governed by Commander v1.6.2 and its current rules. Read the app
 
 ## Project architecture — non-negotiable
 - Frontend: one self-contained `index.html` with embedded CSS and JavaScript.
-- Backend: Google Sheets, accessed only through a Google Apps Script web/API layer.
-- No React, Node.js server, Supabase, extra server, remote UI framework, remote font, icon CDN, analytics SDK, or third-party asset.
-- The official IDSS logo is the only external visual asset. Backend requests to the configured Apps Script endpoint are permitted and must be documented.
-- Do not place Google credentials, service-account keys, API secrets, privileged spreadsheet identifiers, or security-sensitive configuration in browser code.
-- Do not expose a spreadsheet directly to the public internet to make the UI work.
-- Before declaring authentication/authorization safe, verify the Apps Script deployment identity, access setting, session/identity strategy, and server-side authorization model. If the chosen model cannot reliably distinguish the pedagogue from the Director, stop and report the blocker instead of implementing fake role security.
+- Backend: Supabase (see `docs/DECISION_LOG.md` D-01) — Auth plus PostgreSQL, accessed only through SECURITY DEFINER `idss_*` RPC functions (RLS on every table, no table grants to `anon`/`authenticated`); the AI assessment runs in the `ai-ocjena` Edge Function (source in `supabase/functions/`).
+- `index.html` is generated from `src/` by `build.py`; every change goes into `src/` and the page is rebuilt. Never edit `index.html` by hand (audit 04.12.2026, finding G-04).
+- No React, Node.js server, extra server, remote UI framework, remote font, icon CDN, analytics SDK, or third-party asset.
+- The official IDSS logo is the only external visual asset. Backend requests go only to the configured Supabase project URL (CSP `connect-src`) and must be documented.
+- Only the public anon key may appear in browser code. Never place the service-role key, database password, AI provider key, or other secrets there; secrets live in Supabase Edge Function secrets.
+- Never grant table access, disable RLS, or publish setup files with personal data to make the UI work.
+- Before declaring authentication/authorization safe, verify the Supabase Auth settings (sign-up disabled), the role stored in the profile table, and the server-side authorization check in every RPC and Edge Function. If the chosen model cannot reliably distinguish the pedagogue from the Director, stop and report the blocker instead of implementing fake role security.
 
 ## Functional goals
 - Pedagogue can create, edit, and save monthly report drafts; record progress against a plan; submit a report; and consult permitted history.
@@ -52,7 +53,7 @@ This project is governed by Commander v1.6.2 and its current rules. Read the app
 ## Data integrity and privacy
 - Minimize personal data and collect only fields justified by institutional need.
 - Use synthetic fixtures for development, screenshots, demos, and tests.
-- Enforce role checks and validation on the Apps Script side, not merely by hiding buttons in HTML.
+- Enforce role checks and validation on the server side (`idss_*` RPC functions and Edge Functions), not merely by hiding buttons in HTML.
 - Validate all submitted fields, lengths, types, allowed values, dates, and state transitions server-side.
 - Protect against duplicate submissions, stale updates, unauthorized reads/writes, spreadsheet formula injection, and accidental record deletion.
 - Record a traceable audit event for significant changes, including actor, timestamp, action, record identifier, and a safe change summary. Do not log report contents or sensitive personal data unnecessarily.

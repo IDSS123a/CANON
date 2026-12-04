@@ -303,7 +303,7 @@
       return { sad, riz, prep, mapaR, mapaP, izostavljeno: izostavljeno.length };
     }
     async function spremi() {
-      clearTimeout(S.tim); if (S.spremanje) { S.ponovo = true; return true; }
+      clearTimeout(S.tim); if (S.istekla) return false; if (S.spremanje) { S.ponovo = true; return true; }
       if (!S.dirty) return true;
       const p = pripremi(); if (p.blok) { status('gr', 'Spremanje čeka ispravku: ' + p.blok); return false; }
       S.spremanje = true; status('radi', 'Spremanje…'); const verz = S.verz;
@@ -320,6 +320,7 @@
         return true;
       }
       if (r.kod === 'SUKOB_VERZIJA') { konflikt(r); return false; }
+      if (r.kod === 'SESIJA_ISTEKLA') { S.istekla = true; sacuvajLokalno(); status('gr', 'Sesija je istekla'); U.obavijesti('Sesija je istekla. Prijavite se ponovo. Unos je sačuvan u pregledniku i bit će vraćen.', true); U.ruta(); return false; }
       if (r.kod === 'VALIDACIJA' || r.kod === 'KASNIJI_PERIOD' || r.kod === 'PRENESENI_RIZIK_NEDOSTAJE' || r.kod === 'POGRESNO_STANJE') { status('gr', 'Server nije prihvatio izmjene'); U.obavijesti(r.poruka + (r.greske && r.greske[0] ? ' ' + r.greske[0].poruka : ''), true); return false; }
       status('gr', 'Spremanje nije uspjelo; pokušat ću ponovo'); sacuvajLokalno(); S.tim = setTimeout(spremi, 10000); return false;
     }
@@ -359,7 +360,8 @@
     prazni(g);
     statusEl = h('span', { class: 'status-spremanja ss-ok', role: 'status', 'aria-live': 'polite' }, h('i', {}), 'Sve je spremljeno');
     g.appendChild(h('div', { class: 'naslov-stranice' }, h('div', {}, h('h1', {}, 'Izvještaj za ' + U.naslovPerioda(gd, mj)), h('p', { class: 'podnaslov' }, 'Rok: ' + L.fmtDatum(izv.status === 'vracen' ? izv.rok_dopune : izv.rok_podnosenja) + ' (' + U.rokTekst(izv.status === 'vracen' ? izv.rok_dopune : izv.rok_podnosenja, izv.danas) + ')')),
-      h('div', { style: 'display:flex;gap:.6rem;align-items:center;flex-wrap:wrap' }, U.cipStatus(izv.status), statusEl)));
+      h('div', { style: 'display:flex;gap:.6rem;align-items:center;flex-wrap:wrap' }, U.cipStatus(izv.status), statusEl,
+        U.dugmeStampa(() => { const { kp, b } = obracun(); return Object.assign({}, izv, { sadrzaj: S.sad, rizici: S.riz, preporuke: S.prep, bodovi: b, kpi: kp, ukupno: b.zbroj, max: 900, konacno: false, nacrt: true }); }))));
     if (izv.status === 'vracen') g.appendChild(h('div', { class: 'upozorenje', role: 'note' }, h('strong', {}, 'Direktor je vratio izvještaj na dopunu. '), izv.direktor_napomena ? `Napomena: ${izv.direktor_napomena}` : '', ' Rok za dopunu: ' + L.fmtDatum(izv.rok_dopune) + '.'));
     koraciEl = h('ol', { class: 'korak-lista' }, KORACI.map((k, i) => h('li', {}, h('a', { href: `#/izvjestaj/${id}/${k.k}`, id: 'kor-' + k.k, onclick: e => { e.preventDefault(); prikaziKorak(k.k); } }, h('span', { class: 'br' }, String(i + 1)), h('span', {}, k.n), h('span', { class: 'nedostaje' })))));
     sadrzajEl = h('section', { class: 'kartica', 'aria-live': 'off' });
@@ -384,7 +386,8 @@
     const kons = izv.bodovi && izv.bodovi.konacno;
     g.appendChild(h('div', { class: 'naslov-stranice' }, h('div', {}, h('h1', {}, `${dir ? izv.pedagog.ime + ' · ' : ''}Izvještaj za ${U.naslovPerioda(izv.godina, izv.mjesec)}`),
       dir && izv.pedagog && (izv.pedagog.email || izv.pedagog.telefon) ? h('p', { class: 'podnaslov' }, 'Kontakt: ', [izv.pedagog.email, izv.pedagog.telefon].filter(Boolean).join(' · ')) : null,
-      h('p', { class: 'podnaslov' }, `Podneseno: ${U.fmtVrijeme(izv.podnesen_u)} · podnošenje br. ${izv.ciklus}${izv.na_vrijeme === null ? '' : izv.na_vrijeme ? ' · u roku' : ' · nakon roka'}`)), U.cipStatus(izv.status)));
+      h('p', { class: 'podnaslov' }, `Podneseno: ${U.fmtVrijeme(izv.podnesen_u)} · podnošenje br. ${izv.ciklus}${izv.na_vrijeme === null ? '' : izv.na_vrijeme ? ' · u roku' : ' · nakon roka'}`)),
+      h('div', { style: 'display:flex;gap:.6rem;align-items:center;flex-wrap:wrap' }, U.cipStatus(izv.status), U.dugmeStampa(() => Object.assign({}, izv, { ukupno: model.ukupno, max: model.max, konacno: !!kons })))));
     if (!dir && izv.status === 'podnesen') g.appendChild(h('div', { class: 'info' }, 'Izvještaj je podnesen i čeka pregled direktora. Bodovi su privremeni do njegove odluke.'));
     if (izv.status === 'odobren') g.appendChild(h('div', { class: 'uspjeh' }, h('strong', {}, 'Izvještaj je odobren. '), izv.direktor_ocjena !== null ? `Ocjena kvaliteta: ${izv.direktor_ocjena} od 5. ` : '', izv.direktor_napomena ? `Napomena direktora: ${izv.direktor_napomena}` : ''));
     g.appendChild(h('section', { class: 'kartica bodovi-ploca', style: 'margin-bottom:1rem' }, h('h2', {}, 'IDSS bodovi'), h('div', { class: 'mreza m2' }, platno,
@@ -445,4 +448,6 @@
     const izv = r.izvjestaj;
     if (izv.moze_urediti) { urednik(g, izv, sek); document.title = 'Uređivanje · IDSS Pedagog'; } else await pregled(g, izv);
   };
+  U.citanje = { SPEC, SPEC_RAD, SPEC_USV, SPEC_RIZ, SPEC_PREP, NASLOV_SEK };
+  U.dugmeStampa = (dohvati) => h('button', { type: 'button', class: 'dugme sekund dugme-stampa', id: 'dug-stampa', onclick: () => U.stampaj(dohvati()) }, 'Štampaj izvještaj');
 })(UI);

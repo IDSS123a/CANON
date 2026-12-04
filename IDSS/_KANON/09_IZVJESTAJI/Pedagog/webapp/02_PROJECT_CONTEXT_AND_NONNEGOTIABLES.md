@@ -26,12 +26,13 @@ These workflows are requirements, not permission to invent final fields, formula
 
 ## Confirmed technical constraints
 - Standalone HTML file: embedded CSS and JavaScript.
-- Google Sheets data store.
-- Google Apps Script as the only application backend layer.
-- No React, Node server, Supabase, or additional server.
+- Supabase PostgreSQL data store with RLS and no direct table access (see `docs/DECISION_LOG.md` D-01).
+- Supabase RPC functions (`idss_*`) and the `ai-ocjena` Edge Function as the only application backend layer.
+- No React, Node server, or additional server.
+- `index.html` is built from `src/` by `build.py`; it is never edited by hand.
 - No external front-end libraries, remote fonts, icon CDNs, analytics, or unrelated external assets.
 - The only external visual asset is the official logo: https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png
-- The Apps Script endpoint is the intentional backend network integration and must be explicitly configured.
+- The Supabase project URL is the intentional backend network integration and must be explicitly configured (`build.py --url --kljuc`).
 - Do not treat a logo URL as an authentication method or as a security control.
 
 ## Required data concepts — subject to source validation
