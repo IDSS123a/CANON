@@ -20,7 +20,7 @@ const Api = (() => {
   const konfigurisano = () => /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(cfg.url) && cfg.kljuc.length > 20;
 
   async function http(putanja, opcije, bezAuth) {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), opcije.timeout || 25000);
     try {
       const h = { apikey: cfg.kljuc, 'Content-Type': 'application/json' };
       h.Authorization = 'Bearer ' + ((!bezAuth && sesija) ? sesija.access : cfg.kljuc);
@@ -32,6 +32,7 @@ const Api = (() => {
   async function obnoviToken() {
     if (!sesija || !sesija.refresh) return false;
     const r = await http('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: sesija.refresh }) }, true);
+    if (!r) return null;   // nema mreže: sesiju ne brisati, osvježavanje se ponavlja kasnije
     if (r && r.status === 200 && r.tijelo && r.tijelo.access_token) { spremiSesiju(r.tijelo); return true; }
     return false;
   }
@@ -40,11 +41,12 @@ const Api = (() => {
     ssSet('idss_sesija', JSON.stringify(sesija));
   }
   async function rpc(ime, args, drugiPut) {
-    if (sesija && sesija.istice - Date.now() < 30000 && !drugiPut) { if (!(await obnoviToken())) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
+    if (!sesija) return ISTEKLO;   // bez sesije se poziv ne šalje s anonimnim ključem
+    if (sesija.istice - Date.now() < 30000 && !drugiPut) { const o = await obnoviToken(); if (o === null) return MREZA; if (!o) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
     const r = await http('/rest/v1/rpc/' + ime, { method: 'POST', body: JSON.stringify(args || {}) });
     if (!r) return MREZA;
     if (r.status === 401 || (r.tijelo && (r.tijelo.code === 'PGRST301' || /JWT/i.test(r.tijelo.message || '')))) {
-      if (!drugiPut && await obnoviToken()) return rpc(ime, args, true);
+      if (!drugiPut) { const o = await obnoviToken(); if (o) return rpc(ime, args, true); if (o === null) return MREZA; }
       sesija = null; ssSet('idss_sesija', null); return ISTEKLO;
     }
     if (r.status === 404 || (r.tijelo && r.tijelo.code === 'PGRST202'))
@@ -93,6 +95,15 @@ const Api = (() => {
     odobri: (id, rev, ocj, kom, z) => rpc('idss_odobri', { p_id: id, p_revizija: rev, p_ocjena: ocj, p_komentar: kom || null, p_zahtjev: z || null }),
     trag: id => rpc('idss_trag', { p_id: id }),
     arhiva: () => rpc('idss_arhiva'),
+    async aiOcjena() {
+      if (sesija && sesija.istice - Date.now() < 30000) { if (!(await obnoviToken())) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
+      const r = await http('/functions/v1/ai-ocjena', { method: 'POST', body: '{}', timeout: 100000 });
+      if (!r) return MREZA;
+      if (r.status === 404) return { ok: false, kod: 'NIJE_POSTAVLJENO', poruka: 'AI funkcija nije postavljena na serveru (potrebno je postaviti funkciju „ai-ocjena“ u Supabaseu).' };
+      if (r.status === 401) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; }
+      if (!r.tijelo || typeof r.tijelo.ok !== 'boolean') return { ok: false, kod: 'GRESKA_SERVERA', poruka: 'AI ocjena trenutno nije dostupna. Pokušajte ponovo.' };
+      return r.tijelo;
+    },
   };
 
   /* ============================ DEMO (sintetički podaci) ============================ */
@@ -381,6 +392,16 @@ const Api = (() => {
             na_vrijeme: i.na_vrijeme, bodovi_ukupno: i.bodovi ? i.bodovi.ukupno : null, konacno: !!(i.bodovi && i.bodovi.konacno) }));
         return { ok: true, izvjestaji: lista };
       },
+      async aiOcjena() {
+        const z = S.izvjestaji.filter(i => i.status !== 'nacrt' && i.podnesen_u).sort((a, b) => String(b.podnesen_u).localeCompare(String(a.podnesen_u)))[0];
+        if (!z) return { ok: false, kod: 'NEMA_IZVJESTAJA', poruka: 'Pedagog još nije podnio nijedan izvještaj.' };
+        return { ok: true, demo: true, model: 'probni prikaz', generisano: new Date().toISOString(), izvjestaj: { id: z.id, godina: z.godina, mjesec: z.mjesec, status: z.status, podnesen_u: z.podnesen_u },
+          ocjena: { ukupna_ocjena: 'vrlo dobra', sazetak: 'Ovo je izmišljeni primjer prikaza. U stvarnom radu ovdje se prikazuje stručna procjena posljednjeg podnesenog izvještaja.',
+            snage: ['Primjer: konkretni opisi aktivnosti i jasan plan za sljedeći mjesec.'], zapazanja_i_nedostaci: ['Primjer: potrebno je dodatno obrazložiti odstupanja od plana posjeta časovima.'],
+            procjena_po_oblastima: [{ oblast: 'Rad sa učenicima', procjena: 'Primjer procjene.' }, { oblast: 'Rizici', procjena: 'Primjer procjene.' }],
+            preporuka_direktoru: { odluka: 'odobriti uz napomene', obrazlozenje: 'Primjer obrazloženja preporuke direktoru.', koraci: ['Primjer koraka 1', 'Primjer koraka 2'] },
+            pitanja_za_pedagoga: ['Primjer pitanja za pedagoga.'], ogranicenja: 'Probni prikaz: nije stvarna procjena.' } };
+      },
       async pocetna() {
         const t = period(S.danas); const danas = S.danas;
         if (uloga === 'pedagog') {
@@ -440,7 +461,7 @@ const Api = (() => {
     postavi, konfigurisano, MREZA,
     nacin: () => nacin,
     uloga: () => (nacin === 'demo' ? D.uloga() : null),
-    demo(uloga) { nacin = 'demo'; D.aktiviraj(uloga); },
+    demo(uloga) { if (typeof window !== 'undefined' && window.IDSS_CONFIG && window.IDSS_CONFIG.produkcija === true) return; nacin = 'demo'; D.aktiviraj(uloga); },
     demoReset() { D.reset(); },
     supabase() { nacin = 'supabase'; },
     obnovi: () => (nacin === 'demo' ? Promise.resolve(false) : Supa.obnovi()),
@@ -448,7 +469,7 @@ const Api = (() => {
     odjava: async () => { if (nacin === 'demo') { nacin = 'supabase'; return { ok: true }; } return Supa.odjava(); },
     profil: prosljedi('profil'), pocetna: prosljedi('pocetna'), ucitaj: prosljedi('ucitaj'), kreiraj: prosljedi('kreiraj'),
     spremi: prosljedi('spremi'), podnesi: prosljedi('podnesi'), vrati: prosljedi('vrati'), odluka: prosljedi('odluka'),
-    odobri: prosljedi('odobri'), trag: prosljedi('trag'), arhiva: prosljedi('arhiva'),
+    odobri: prosljedi('odobri'), trag: prosljedi('trag'), arhiva: prosljedi('arhiva'), aiOcjena: prosljedi('aiOcjena'),
   };
 })();
 if (typeof module !== 'undefined') module.exports = Api;

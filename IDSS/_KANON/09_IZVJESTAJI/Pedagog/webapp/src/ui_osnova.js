@@ -130,10 +130,10 @@ const UI = (() => {
       demo ? h('div', { class: 'demo-traka', role: 'note' }, h('div', {}, h('strong', {}, 'Probni režim:'), 'podaci su izmišljeni i ostaju samo u ovom pregledniku; ništa se ne šalje na server.',
         h('button', { type: 'button', onclick: () => { Api.demoReset(); U.obavijesti('Probni podaci su vraćeni na početno stanje.'); U.ruta(); } }, 'Vrati probne podatke'))) : null,
       h('header', { class: 'traka' }, h('div', { class: 'traka-u' },
-        h('div', { class: 'marka' }, logo, h('div', { class: 'tekst' }, 'IDSS Pedagog', h('small', {}, 'Mjesečni izvještaj'))),
-        h('div', { class: 'razmak' }),
-        h('div', { class: 'korisnik', title: [ko.email, ko.telefon].filter(Boolean).join(' · ') }, h('b', {}, ko.ime), h('span', { class: 'uloga' }, ko.uloga === 'direktor' ? 'Direktor' : 'Pedagog'), ko.email ? h('span', { class: 'kontakt' }, [ko.email, ko.telefon].filter(Boolean).join(' · ')) : null),
-        h('button', { type: 'button', class: 'dugme-traka', onclick: async () => { await Api.odjava(); A.profil = null; location.hash = '#/'; U.pokreni(); } }, 'Odjava'))),
+        h('div', { class: 'marka' }, logo),
+        h('div', { class: 'naslov-trake' }, h('div', { class: 'tekst' }, 'IDSS Pedagog', h('small', {}, 'Mjesečni izvještaj'))),
+        h('div', { class: 'desno-traka' }, h('div', { class: 'korisnik', title: [ko.email, ko.telefon].filter(Boolean).join(' · ') }, h('b', {}, ko.ime), h('span', { class: 'uloga' }, ko.uloga === 'direktor' ? 'Direktor' : 'Pedagog'), ko.email ? h('span', { class: 'kontakt' }, [ko.email, ko.telefon].filter(Boolean).join(' · ')) : null),
+        h('button', { type: 'button', class: 'dugme-traka', onclick: async () => { await Api.odjava(); A.profil = null; location.hash = '#/'; U.pokreni(); } }, 'Odjava')))),
       h('nav', { class: 'nav', 'aria-label': 'Glavna navigacija' }, h('div', { class: 'nav-u' }, nav)),
       h('main', { id: 'glavno', tabindex: '-1' }),
       h('div', { class: 'toast-sp', id: 'toasti', 'aria-live': 'polite' }));
@@ -286,6 +286,7 @@ const UI = (() => {
           h('td', {}, x.na_vrijeme === null ? '—' : x.na_vrijeme ? 'Da' : 'Ne'), h('td', { class: 'br tabular' }, x.bodovi_ukupno === null ? '—' : x.bodovi_ukupno + (x.konacno ? '' : '*')), h('td', {}, h('a', { class: 'dugme malo sekund', href: '#/izvjestaj/' + x.id }, 'Otvori')))))
         : h('div', { class: 'prazno' }, h('strong', {}, 'Još nema podnesenih izvještaja'), '')));
     g.appendChild(h('p', { class: 'sitno', style: 'color:var(--ink2)' }, '* Privremeni bodovi: konačni iznos se utvrđuje odobrenjem i ocjenom direktora.'));
+    const ai = U.aiKartica && U.aiKartica(); if (ai) g.appendChild(ai);
   }
 
   /* ---------- arhiva ---------- */
@@ -342,6 +343,7 @@ const UI = (() => {
   };
 
   /* ---------- pokretanje i prijava ---------- */
+  const PROD = () => !!(window.IDSS_CONFIG && window.IDSS_CONFIG.produkcija === true);
   function prijavaEkran() {
     const cfgSpremljen = (() => { try { return JSON.parse(LS.get('idss_cfg') || 'null'); } catch (e) { return null; } })();
     const url = h('input', { type: 'url', id: 'cfg-url', value: (cfgSpremljen && cfgSpremljen.url) || (window.IDSS_CONFIG && window.IDSS_CONFIG.url) || '', autocomplete: 'off' });
@@ -367,13 +369,13 @@ const UI = (() => {
       h('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', onerror: e => { e.target.style.display = 'none'; } }),
       h('h1', {}, 'IDSS Pedagog'), h('p', { class: 'podnaslov', style: 'margin-bottom:1rem' }, 'Mjesečni izvještaj pedagoga za direktora škole'),
       forma,
-      h('details', { style: 'margin-top:1rem' }, h('summary', {}, 'Postavke veze sa Supabase-om'),
+      PROD() ? null : h('details', { style: 'margin-top:1rem' }, h('summary', {}, 'Postavke veze sa Supabase-om'),
         h('p', { class: 'sitno', style: 'color:var(--ink2)' }, 'Javni „anon“ ključ nije tajna, ali nikad ovdje ne unosite „service_role“ ključ.'),
         h('div', { class: 'polje' }, h('label', { for: 'cfg-url' }, 'Adresa projekta'), url),
         h('div', { class: 'polje', style: 'margin-top:.6rem' }, h('label', { for: 'cfg-kljuc' }, 'Anon (publishable) ključ'), kljuc)),
-      h('hr', { style: 'border:none;border-top:1px solid var(--line);margin:1.2rem 0' }),
-      h('p', { style: 'margin-bottom:.5rem' }, h('strong', {}, 'Probni režim'), ' — izmišljeni podaci, bez servera:'),
-      h('div', { style: 'display:flex;gap:.6rem;flex-wrap:wrap' },
+      PROD() ? null : h('hr', { style: 'border:none;border-top:1px solid var(--line);margin:1.2rem 0' }),
+      PROD() ? null : h('p', { style: 'margin-bottom:.5rem' }, h('strong', {}, 'Probni režim'), ' — izmišljeni podaci, bez servera:'),
+      PROD() ? null : h('div', { style: 'display:flex;gap:.6rem;flex-wrap:wrap' },
         h('button', { type: 'button', class: 'dugme sekund', id: 'demo-ped', onclick: () => { Api.demo('pedagog'); U.pokreni(); } }, 'Uđi kao pedagog'),
         h('button', { type: 'button', class: 'dugme sekund', id: 'demo-dir', onclick: () => { Api.demo('direktor'); U.pokreni(); } }, 'Uđi kao direktor'))));
   }
@@ -383,8 +385,9 @@ const UI = (() => {
     A.animacije = true;
     ugasiScene(); prazni(korijen);
     let cfg = null; try { cfg = JSON.parse(LS.get('idss_cfg') || 'null'); } catch (e) { cfg = null; }
-    if (!cfg && window.IDSS_CONFIG) cfg = window.IDSS_CONFIG;
+    if ((!cfg || PROD()) && window.IDSS_CONFIG) cfg = window.IDSS_CONFIG;
     if (cfg) Api.postavi(cfg);
+    if (PROD() && Api.nacin() === 'demo') { try { await Api.odjava(); } catch (e) { /* ignorisano */ } }
     let prijavljen = Api.nacin() === 'demo';
     if (!prijavljen && Api.konfigurisano()) { korijen.appendChild(ucitava('Provjera prijave…')); prijavljen = await Api.obnovi(); prazni(korijen); }
     if (!prijavljen) { document.title = 'Prijava · IDSS Pedagog'; korijen.appendChild(prijavaEkran()); return; }
