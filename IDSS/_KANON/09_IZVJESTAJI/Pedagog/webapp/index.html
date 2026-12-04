@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-jk6wEm6KobXja4QG/8K9s/AyGgzDsEA1a8Yq69cQEnw=' 'sha256-c2R82tO1cgCeeB0Qt5WT7sXAZTSeX6N/zUhZj8IKh84=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-xUVfSh4GcLUvCbjpzvvvBaXfM0L8pNLVMISyTYaoRAs='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-jk6wEm6KobXja4QG/8K9s/AyGgzDsEA1a8Yq69cQEnw=' 'sha256-3HTyXCmRweTNsARiSq99ROJ73WTcZvTMFXb8H925Cic=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-xUVfSh4GcLUvCbjpzvvvBaXfM0L8pNLVMISyTYaoRAs='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Pedagog · Mjesečni izvještaj</title>
 <style>
 :root{
@@ -963,6 +963,7 @@ const Api = (() => {
   async function obnoviToken() {
     if (!sesija || !sesija.refresh) return false;
     const r = await http('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: sesija.refresh }) }, true);
+    if (!r) return null;   // nema mreže: sesiju ne brisati, osvježavanje se ponavlja kasnije
     if (r && r.status === 200 && r.tijelo && r.tijelo.access_token) { spremiSesiju(r.tijelo); return true; }
     return false;
   }
@@ -971,11 +972,12 @@ const Api = (() => {
     ssSet('idss_sesija', JSON.stringify(sesija));
   }
   async function rpc(ime, args, drugiPut) {
-    if (sesija && sesija.istice - Date.now() < 30000 && !drugiPut) { if (!(await obnoviToken())) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
+    if (!sesija) return ISTEKLO;   // bez sesije se poziv ne šalje s anonimnim ključem
+    if (sesija.istice - Date.now() < 30000 && !drugiPut) { const o = await obnoviToken(); if (o === null) return MREZA; if (!o) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
     const r = await http('/rest/v1/rpc/' + ime, { method: 'POST', body: JSON.stringify(args || {}) });
     if (!r) return MREZA;
     if (r.status === 401 || (r.tijelo && (r.tijelo.code === 'PGRST301' || /JWT/i.test(r.tijelo.message || '')))) {
-      if (!drugiPut && await obnoviToken()) return rpc(ime, args, true);
+      if (!drugiPut) { const o = await obnoviToken(); if (o) return rpc(ime, args, true); if (o === null) return MREZA; }
       sesija = null; ssSet('idss_sesija', null); return ISTEKLO;
     }
     if (r.status === 404 || (r.tijelo && r.tijelo.code === 'PGRST202'))
@@ -2290,7 +2292,7 @@ const UI = (() => {
       return { sad, riz, prep, mapaR, mapaP, izostavljeno: izostavljeno.length };
     }
     async function spremi() {
-      clearTimeout(S.tim); if (S.spremanje) { S.ponovo = true; return true; }
+      clearTimeout(S.tim); if (S.istekla) return false; if (S.spremanje) { S.ponovo = true; return true; }
       if (!S.dirty) return true;
       const p = pripremi(); if (p.blok) { status('gr', 'Spremanje čeka ispravku: ' + p.blok); return false; }
       S.spremanje = true; status('radi', 'Spremanje…'); const verz = S.verz;
@@ -2307,6 +2309,7 @@ const UI = (() => {
         return true;
       }
       if (r.kod === 'SUKOB_VERZIJA') { konflikt(r); return false; }
+      if (r.kod === 'SESIJA_ISTEKLA') { S.istekla = true; sacuvajLokalno(); status('gr', 'Sesija je istekla'); U.obavijesti('Sesija je istekla. Prijavite se ponovo. Unos je sačuvan u pregledniku i bit će vraćen.', true); U.ruta(); return false; }
       if (r.kod === 'VALIDACIJA' || r.kod === 'KASNIJI_PERIOD' || r.kod === 'PRENESENI_RIZIK_NEDOSTAJE' || r.kod === 'POGRESNO_STANJE') { status('gr', 'Server nije prihvatio izmjene'); U.obavijesti(r.poruka + (r.greske && r.greske[0] ? ' ' + r.greske[0].poruka : ''), true); return false; }
       status('gr', 'Spremanje nije uspjelo; pokušat ću ponovo'); sacuvajLokalno(); S.tim = setTimeout(spremi, 10000); return false;
     }

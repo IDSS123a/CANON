@@ -303,7 +303,7 @@
       return { sad, riz, prep, mapaR, mapaP, izostavljeno: izostavljeno.length };
     }
     async function spremi() {
-      clearTimeout(S.tim); if (S.spremanje) { S.ponovo = true; return true; }
+      clearTimeout(S.tim); if (S.istekla) return false; if (S.spremanje) { S.ponovo = true; return true; }
       if (!S.dirty) return true;
       const p = pripremi(); if (p.blok) { status('gr', 'Spremanje čeka ispravku: ' + p.blok); return false; }
       S.spremanje = true; status('radi', 'Spremanje…'); const verz = S.verz;
@@ -320,6 +320,7 @@
         return true;
       }
       if (r.kod === 'SUKOB_VERZIJA') { konflikt(r); return false; }
+      if (r.kod === 'SESIJA_ISTEKLA') { S.istekla = true; sacuvajLokalno(); status('gr', 'Sesija je istekla'); U.obavijesti('Sesija je istekla. Prijavite se ponovo. Unos je sačuvan u pregledniku i bit će vraćen.', true); U.ruta(); return false; }
       if (r.kod === 'VALIDACIJA' || r.kod === 'KASNIJI_PERIOD' || r.kod === 'PRENESENI_RIZIK_NEDOSTAJE' || r.kod === 'POGRESNO_STANJE') { status('gr', 'Server nije prihvatio izmjene'); U.obavijesti(r.poruka + (r.greske && r.greske[0] ? ' ' + r.greske[0].poruka : ''), true); return false; }
       status('gr', 'Spremanje nije uspjelo; pokušat ću ponovo'); sacuvajLokalno(); S.tim = setTimeout(spremi, 10000); return false;
     }

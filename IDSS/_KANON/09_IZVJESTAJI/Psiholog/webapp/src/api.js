@@ -31,6 +31,7 @@ const Api = (() => {
   async function obnoviToken() {
     if (!sesija || !sesija.refresh) return false;
     const r = await http('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: sesija.refresh }) }, true);
+    if (!r) return null;   // nema mreže: sesiju ne brisati, osvježavanje se ponavlja kasnije
     if (r && r.status === 200 && r.tijelo && r.tijelo.access_token) { spremiSesiju(r.tijelo); return true; }
     return false;
   }
@@ -39,11 +40,12 @@ const Api = (() => {
     ssSet('idss_psih_sesija', JSON.stringify(sesija));
   }
   async function rpc(ime, args, drugiPut) {
-    if (sesija && sesija.istice - Date.now() < 30000 && !drugiPut) { if (!(await obnoviToken())) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; } }
+    if (!sesija) return ISTEKLO;   // bez sesije se poziv ne šalje s anonimnim ključem
+    if (sesija.istice - Date.now() < 30000 && !drugiPut) { const o = await obnoviToken(); if (o === null) return MREZA; if (!o) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; } }
     const r = await http('/rest/v1/rpc/' + ime, { method: 'POST', body: JSON.stringify(args || {}) });
     if (!r) return MREZA;
     if (r.status === 401 || (r.tijelo && (r.tijelo.code === 'PGRST301' || /JWT/i.test(r.tijelo.message || '')))) {
-      if (!drugiPut && await obnoviToken()) return rpc(ime, args, true);
+      if (!drugiPut) { const o = await obnoviToken(); if (o) return rpc(ime, args, true); if (o === null) return MREZA; }
       sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO;
     }
     if (r.status === 404 || (r.tijelo && r.tijelo.code === 'PGRST202'))
