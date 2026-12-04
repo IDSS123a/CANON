@@ -1,12 +1,18 @@
-import json, os, subprocess, uuid
+import json, os, subprocess, tempfile, uuid
 
-ENV = dict(os.environ, PGPASSWORD='pg')
+# Postavke baze za testove (prenosivo, revizija 05.12.2026.): zadano lokalni PostgreSQL kao ranije;
+# na drugom računaru: PSQL=<putanja do psql>, PGHOST, PGPORT, PGUSER, PGPASSWORD.
+ENV = dict(os.environ, PGPASSWORD=os.environ.get('PGPASSWORD', 'pg'), PGCLIENTENCODING='UTF8')
+PSQL = os.environ.get('PSQL', 'psql')
+VEZA = ['-h', os.environ.get('PGHOST', 'localhost'), '-p', os.environ.get('PGPORT', '5432'), '-U', os.environ.get('PGUSER', 'postgres')]
+OVDJE = os.path.dirname(os.path.abspath(__file__))
+TMP = os.path.join(tempfile.gettempdir(), 'idss_psih_testovi'); os.makedirs(TMP, exist_ok=True)
 DB = 'psih_test'
 
 
 def psql(sql, db=DB):
-    r = subprocess.run(['psql', '-X', '-At', '-q', '-h', 'localhost', '-U', 'postgres', '-d', db, '-v', 'ON_ERROR_STOP=1', '-f', '-'],
-                       input=sql, capture_output=True, text=True, env=ENV)
+    r = subprocess.run([PSQL, '-X', '-At', '-q', *VEZA, '-d', db, '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+                       input=sql, capture_output=True, text=True, encoding='utf-8', env=ENV)
     return r.returncode, r.stdout.strip(), r.stderr.strip()
 
 
@@ -43,6 +49,15 @@ def rpc(sub, fn, danas=None, role='authenticated', **kw):
         return json.loads(out.splitlines()[-1]), None
     except Exception:
         return None, out + err
+
+
+def reset():
+    """Nova prazna testna baza (isto kao reset.sh, ali bez Linux-specifičnih naredbi)."""
+    for k in ('drop database if exists ' + DB, 'create database ' + DB):
+        subprocess.run([PSQL, '-X', '-q', *VEZA, '-d', 'postgres', '-c', k], capture_output=True, env=ENV, check=True)
+    for f in ('tests/00_okvir.sql', 'supabase/PSIH_1_BAZA.sql'):
+        subprocess.run([PSQL, '-X', '-q', *VEZA, '-d', DB, '-v', 'ON_ERROR_STOP=1', '-f', os.path.join(OVDJE, '..', f)],
+                       capture_output=True, env=ENV, check=True)
 
 
 def sql(s):

@@ -2,7 +2,9 @@
 """Paritet JS Logika <-> SQL psih.*: provjera sadržaja, KPI i bodovi na istom korpusu."""
 import json, random, subprocess, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
-from lib import psql, J, T, lit
+from lib import psql, J, T, lit, TMP
+PAR = os.path.join(TMP, 'par').replace(os.sep, '/')
+LOGIKA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'logika.js').replace(os.sep, '/')
 from uzorak import potpun, rizik, prep, mutiraj
 
 R = random.Random(20261019)
@@ -23,19 +25,19 @@ for _ in range(900):
             r.append(x)
     slucajevi.append({'s': s, 'r': r, 'g': R.choice([2026, 2026, 2027]), 'm': R.choice([9, 9, 2, 12])})
 
-os.makedirs('/tmp/par', exist_ok=True)
-json.dump(slucajevi, open('/tmp/par/korpus.json', 'w'))
+os.makedirs(PAR, exist_ok=True)
+json.dump(slucajevi, open(PAR + '/korpus.json', 'w', encoding='utf-8'))
 js = r'''
 global.module={};const fs=require('fs');
-eval(fs.readFileSync('/home/claude/p2/src/logika.js','utf8')+';global.L=Logika');
-const C=JSON.parse(fs.readFileSync('/tmp/par/korpus.json','utf8'));
+eval(fs.readFileSync('@LOGIKA@','utf8')+';global.L=Logika');
+const C=JSON.parse(fs.readFileSync('@PAR@/korpus.json','utf8'));
 const out=C.map(c=>{const kp=L.kpi(c.s,c.r,c.g,c.m);
  return {st:L.provjeriSadrzaj(c.s,true,c.g,c.m), ns:L.provjeriSadrzaj(c.s,false,c.g,c.m), rz:L.provjeriRizike(c.r,true), rzn:L.provjeriRizike(c.r,false),
   kpi:kp, bod:L.bodovi(c.s,c.r,kp,c.g,c.m,2,2,1)};});
-fs.writeFileSync('/tmp/par/js.json',JSON.stringify(out));
-'''
+fs.writeFileSync('@PAR@/js.json',JSON.stringify(out));
+'''.replace('@LOGIKA@', LOGIKA).replace('@PAR@', PAR)
 subprocess.run(['node', '-e', js], check=True)
-JS = json.load(open('/tmp/par/js.json'))
+JS = json.load(open(PAR + '/js.json', encoding='utf-8'))
 
 t = T()
 for n, (c, j) in enumerate(zip(slucajevi, JS)):

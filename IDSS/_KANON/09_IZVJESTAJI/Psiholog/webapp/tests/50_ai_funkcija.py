@@ -1,9 +1,9 @@
 import json, os, subprocess, sys, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import T, sql, rpc, J
+from lib import T, sql, rpc, J, reset, TMP
 from uzorak import potpun, rizik, prep
 t = T(); R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); D = '2026-10-20'
-subprocess.run(['bash', R + '/tests/reset.sh'], capture_output=True)
+reset()
 ids = {}
 for em, ime, ul in [('psiholog@idss.ba', 'Medina Karaga', 'psiholog'), ('direktor@idss.ba', 'Direktor', 'direktor')]:
     u = str(uuid.uuid4()); ids[em] = u
@@ -17,7 +17,7 @@ for ime, sub in [('d', Dr), ('p', P)]:
     fx['Bearer ' + ime * 30] = {fn: rpc(sub, fn, D, **kw)[0] for fn, kw in [('idss_psih_profil', {}), ('idss_psih_arhiva', {}), ('idss_psih_ucitaj', {'p_id': iz['id']})]}
 # profil daje e-poštu? (funkcija ovisi o tome)
 prof = fx['Bearer ' + 'd' * 30]['idss_psih_profil']; t.check(prof.get('email') == 'direktor@idss.ba' and prof.get('uloga') == 'direktor', 'profil direktora vraća email i ulogu', prof)
-p = '/tmp/claude-0/ai_fx.json'; json.dump(fx, open(p, 'w'))
+p = os.path.join(TMP, 'ai_fx.json'); json.dump(fx, open(p, 'w'))
 o = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', R + '/tests/ai_harness.mjs', p, R + '/supabase/functions/psih-ai-ocjena.ts'], capture_output=True, text=True)
 t.check(o.returncode == 0, 'harness se izvršava', o.stderr[-400:])
 if o.returncode == 0:

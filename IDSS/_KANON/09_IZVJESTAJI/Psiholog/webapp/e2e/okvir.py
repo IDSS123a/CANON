@@ -1,7 +1,7 @@
 """Probno okruženje: stvarna lokalna baza iza presretnutih Supabase zahtjeva (bez mreže)."""
 import json, os, re, subprocess, sys, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tests'))
-from lib import rpc, sql, lit
+from lib import rpc, sql, lit, reset
 URL = 'https://mundbastjijqnhpvdtzj.supabase.co'
 DANAS = '2026-10-20'
 KORISNICI = {}
@@ -10,7 +10,7 @@ AI_ODGOVOR = {'ok': True, 'model': 'test', 'generisano': '2026-10-20T10:00:00Z',
              'preporuka_direktoru': {'odluka': 'odobriti', 'obrazlozenje': 'Cjelovit izvještaj.', 'koraci': ['Odobriti']}, 'pitanja_za_psihologa': ['Kako ide supervizija?'], 'ograničenja': 'Test.', 'ogranicenja': 'Test.'}}
 
 def priprema():
-    subprocess.run(['bash', os.path.join(os.path.dirname(__file__), '..', 'tests', 'reset.sh')], capture_output=True)
+    reset()
     for em, ime, uloga, tel in [('psiholog@idss.ba', 'Medina Karaga', 'psiholog', '+38761000000'),
                                 ('direktor@idss.ba', 'Direktor Škole', 'direktor', None)]:
         u = str(uuid.uuid4()); KORISNICI[em] = u
@@ -47,10 +47,20 @@ def rukuj(route):
         return route.fulfill(status=200, headers=h, content_type='application/json', body=json.dumps(r))
     return route.fulfill(status=404, headers=h, body='{}')
 
+def slika(pg, path, **k):
+    """Snimak ekrana je samo dokumentacija: ako ga okruženje ne može napraviti (npr. WebGL emulacija na Windowsu), test se nastavlja."""
+    try:
+        pg.screenshot(path=path, **k)
+    except Exception as e:
+        print('UPOZORENJE: snimak ekrana nije napravljen:', os.path.basename(path), str(e).splitlines()[0][:100])
+
+
 def pokreni(p, vp=None):
     br = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'])
     ctx = br.new_context(viewport=vp or {'width': 1440, 'height': 900}, locale='bs-BA')
     ctx.route(URL + '/**', rukuj)
+    # Logo škole: prazna slika umjesto mreže (test ne zavisi od interneta niti bilježi grešku učitavanja).
+    ctx.route('https://idss.edu.ba/**', lambda r: r.fulfill(status=200, content_type='image/svg+xml', body='<svg xmlns="http://www.w3.org/2000/svg"/>'))
     pg = ctx.new_page()
     greske = []
     pg.on('pageerror', lambda e: greske.append('PAGEERROR ' + str(e)))
