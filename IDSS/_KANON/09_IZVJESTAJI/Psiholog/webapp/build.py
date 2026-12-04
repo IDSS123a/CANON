@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Sklapa jednu HTML datoteku: IDSS Psiholog — Mjesečni izvještaj.
 Upotreba:
-  python3 build.py                       # zadani izlaz index.html
-  python3 build.py --slika psiholog.png [--oko1 oko1.png --oko2 oko2.png]   # stvarna slika psihologa
+  python3 build.py                       # zadani izlaz index.html (fotografija src/assets/psiholog.png ako postoji)
+  python3 build.py --slika druga.png [--oko1 oko1.png --oko2 oko2.png]      # druga slika psihologa
+  python3 build.py --bez-slike           # neutralni zamjenski lik (src/assets/portret.svg)
 Slika: 447x520 px, prozirna pozadina (PNG/WebP). Zjenice (31x31 px) su zasebni slojevi koji prate miš;
 bez --oko1/--oko2 lik se samo blago njiše, bez praćenja očima."""
 import argparse, base64, hashlib, json, mimetypes, os, re
@@ -33,9 +34,16 @@ def main():
     ap.add_argument('--kljuc', default=KLJUC)
     ap.add_argument('--ai-email', default='direktor@idss.ba')
     ap.add_argument('--slika'); ap.add_argument('--oko1'); ap.add_argument('--oko2')
+    ap.add_argument('--bez-slike', action='store_true', help='zamjenski lik umjesto fotografije')
     ap.add_argument('--out', default=os.path.join(D, 'index.html'))
     a = ap.parse_args()
     if not re.fullmatch(r'https://[a-z0-9-]+\.supabase\.co', a.url): raise SystemExit('Neispravan --url')
+    # Revizija 05.12.2026. (PS-03): objavljena stranica koristi fotografiju; bez nje build ne smije tiho preći na zamjenski lik.
+    foto = os.path.join(D, 'src/assets/psiholog.png')
+    if a.bez_slike:
+        a.slika = None
+    elif not a.slika and os.path.exists(foto):
+        a.slika = foto
 
     portret = uri(a.slika or os.path.join(D, 'src/assets/portret.svg'))
     if a.slika:
@@ -66,9 +74,9 @@ def main():
             f'<style>\n{css}\n</style>\n</head>\n<body>\n'
             '<noscript><p style="padding:1rem">Za rad aplikacije potrebno je uključiti JavaScript.</p></noscript>\n<div id="aplikacija"></div>\n'
             + '\n'.join(f'<script>{s}</script>' for s in skripte) + '\n</body>\n</html>\n')
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    open(a.out, 'w', encoding='utf-8').write(html)
-    print('OK', a.out, len(html) // 1024, 'KB')
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    open(a.out, 'w', encoding='utf-8', newline='\n').write(html)   # isti krajevi redova na Windowsu i Linuxu
+    print('OK', a.out, len(html) // 1024, 'KB', '(fotografija)' if a.slika else '(zamjenski lik)')
 
 
 main()
