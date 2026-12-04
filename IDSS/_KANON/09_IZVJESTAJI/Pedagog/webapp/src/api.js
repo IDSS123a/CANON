@@ -40,6 +40,22 @@ const Api = (() => {
     sesija = { access: t.access_token, refresh: t.refresh_token, istice: Date.now() + (t.expires_in || 3600) * 1000 };
     ssSet('idss_sesija', JSON.stringify(sesija));
   }
+  // AI ocjena: isto ponašanje sesije kao rpc() (revizija 04.12.2026., G-05) — bez sesije nema anonimnog poziva,
+  // prekid mreže pri osvježavanju ne briše sesiju, a odbijen (istekao) token se jednom osvježi pa se poziv ponovi.
+  // Vrijeme čekanja (130 s) je duže od ukupnog okvira funkcije (110 s za AI + učitavanje izvještaja).
+  async function aiOcjena(drugiPut) {
+    if (!sesija) return ISTEKLO;
+    if (sesija.istice - Date.now() < 30000 && !drugiPut) { const o = await obnoviToken(); if (o === null) return MREZA; if (!o) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
+    const r = await http('/functions/v1/ai-ocjena', { method: 'POST', body: '{}', timeout: 130000 });
+    if (!r) return MREZA;
+    if (r.status === 404) return { ok: false, kod: 'NIJE_POSTAVLJENO', poruka: 'AI funkcija nije postavljena na serveru (potrebno je postaviti funkciju „ai-ocjena“ u Supabaseu).' };
+    if (r.status === 401) {
+      if (!drugiPut) { const o = await obnoviToken(); if (o) return aiOcjena(true); if (o === null) return MREZA; }
+      sesija = null; ssSet('idss_sesija', null); return ISTEKLO;
+    }
+    if (!r.tijelo || typeof r.tijelo.ok !== 'boolean') return { ok: false, kod: 'GRESKA_SERVERA', poruka: 'AI ocjena trenutno nije dostupna. Pokušajte ponovo.' };
+    return r.tijelo;
+  }
   async function rpc(ime, args, drugiPut) {
     if (!sesija) return ISTEKLO;   // bez sesije se poziv ne šalje s anonimnim ključem
     if (sesija.istice - Date.now() < 30000 && !drugiPut) { const o = await obnoviToken(); if (o === null) return MREZA; if (!o) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
@@ -95,15 +111,7 @@ const Api = (() => {
     odobri: (id, rev, ocj, kom, z) => rpc('idss_odobri', { p_id: id, p_revizija: rev, p_ocjena: ocj, p_komentar: kom || null, p_zahtjev: z || null }),
     trag: id => rpc('idss_trag', { p_id: id }),
     arhiva: () => rpc('idss_arhiva'),
-    async aiOcjena() {
-      if (sesija && sesija.istice - Date.now() < 30000) { if (!(await obnoviToken())) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; } }
-      const r = await http('/functions/v1/ai-ocjena', { method: 'POST', body: '{}', timeout: 100000 });
-      if (!r) return MREZA;
-      if (r.status === 404) return { ok: false, kod: 'NIJE_POSTAVLJENO', poruka: 'AI funkcija nije postavljena na serveru (potrebno je postaviti funkciju „ai-ocjena“ u Supabaseu).' };
-      if (r.status === 401) { sesija = null; ssSet('idss_sesija', null); return ISTEKLO; }
-      if (!r.tijelo || typeof r.tijelo.ok !== 'boolean') return { ok: false, kod: 'GRESKA_SERVERA', poruka: 'AI ocjena trenutno nije dostupna. Pokušajte ponovo.' };
-      return r.tijelo;
-    },
+    aiOcjena: () => aiOcjena(false),
   };
 
   /* ============================ DEMO (sintetički podaci) ============================ */
@@ -466,7 +474,11 @@ const Api = (() => {
     supabase() { nacin = 'supabase'; },
     obnovi: () => (nacin === 'demo' ? Promise.resolve(false) : Supa.obnovi()),
     prijava: (e, l) => Supa.prijava(e, l),
-    odjava: async () => { if (nacin === 'demo') { nacin = 'supabase'; return { ok: true }; } return Supa.odjava(); },
+    odjava: async () => {
+      // AI ocjena sadrži tekst izvještaja: pri odjavi se briše iz preglednika (revizija 04.12.2026., E-5).
+      try { const ss = window.sessionStorage; Object.keys(ss).filter(k => k.indexOf('idss_ai_') === 0).forEach(k => ss.removeItem(k)); } catch (e) { /* privatni prozor */ }
+      if (nacin === 'demo') { nacin = 'supabase'; return { ok: true }; } return Supa.odjava();
+    },
     profil: prosljedi('profil'), pocetna: prosljedi('pocetna'), ucitaj: prosljedi('ucitaj'), kreiraj: prosljedi('kreiraj'),
     spremi: prosljedi('spremi'), podnesi: prosljedi('podnesi'), vrati: prosljedi('vrati'), odluka: prosljedi('odluka'),
     odobri: prosljedi('odobri'), trag: prosljedi('trag'), arhiva: prosljedi('arhiva'), aiOcjena: prosljedi('aiOcjena'),
