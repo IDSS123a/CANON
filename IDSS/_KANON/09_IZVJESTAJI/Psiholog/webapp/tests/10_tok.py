@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 from uzorak import potpun, rizik, prep
 t = T()
-subprocess.run(['bash', os.path.dirname(os.path.abspath(__file__)) + '/reset.sh'], capture_output=True)
+reset()
 PS, DI, P2, ST = [str(uuid.uuid4()) for _ in range(4)]
 print(sql(f"""
 insert into auth.users(id,email) values ('{PS}','psiholog@idss.ba'),('{DI}','direktor@idss.ba'),('{P2}','psiholog2@idss.ba'),('{ST}','stranac@x.ba');

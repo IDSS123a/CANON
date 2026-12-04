@@ -12,7 +12,7 @@
     const c = window.IDSS_CONFIG || {}; return !!(c.ai_email && p.email && String(p.email).toLowerCase() === String(c.ai_email).toLowerCase());
   };
   const lista = a => (a && a.length ? h('ul', { class: 'ai-lista' }, a.map(x => h('li', {}, x))) : h('p', { class: 'sitno', style: 'color:var(--ink2)' }, 'Nema stavki.'));
-  const KLJ = 'idss_ai_';
+  const KLJ = 'idss_ai_psih_posljednji';   // posljednja AI ocjena u ovoj sesiji preglednika; briše se pri odjavi
   function prikaz(r) {
     const o = r.ocjena, i = r.izvjestaj, pr = o.preporuka_direktoru;
     const boja = { 'odobriti': 'odobren', 'odobriti uz napomene': 'podnesen', 'vratiti na dopunu': 'vracen' }[pr.odluka] || 'nacrt';
@@ -35,12 +35,21 @@
     const sekcija = h('section', { class: 'kartica ai-kartica', style: 'margin-top:1rem', id: 'ai-ocjena' }, h('h2', {}, 'AI ocjena posljednjeg izvještaja'),
       h('p', { class: 'sitno', style: 'color:var(--ink2)' }, 'Stručna procjena posljednjeg izvještaja koji je psiholog podnio i preporuka za Vašu odluku. Savjetodavna je i ne zamjenjuje Vašu procjenu. Za procjenu se šalje sadržaj izvještaja bez imena i kontakta psihologa, a bodovi se ne uzimaju u obzir.'),
       h('div', { style: 'margin:.6rem 0' }, dug), izlaz);
+    // Povratak na ekran: prikaži posljednju ocjenu iz ove sesije umjesto prazne kartice (revizija 05.12.2026., PS-02).
+    try {
+      const s = U.SS.get(KLJ), r = s ? JSON.parse(s) : null;
+      if (r && r.ok && r.ocjena && r.izvjestaj) {
+        dug.textContent = 'Ponovo zatraži AI ocjenu';
+        izlaz.appendChild(h('p', { class: 'sitno', style: 'color:var(--ink2)' }, 'Prikazana je posljednja AI ocjena zatražena u ovoj sesiji.'));
+        izlaz.appendChild(prikaz(r));
+      }
+    } catch (e) { U.SS.set(KLJ, null); }
     dug.onclick = async () => {
       dug.disabled = true; dug.textContent = 'AI procjena je u toku…'; prazni(izlaz); izlaz.appendChild(U.ucitava('AI priprema procjenu (do nekoliko desetina sekundi)…'));
       const r = await Api.aiOcjena();
       dug.disabled = false; dug.textContent = 'Ponovo zatraži AI ocjenu'; prazni(izlaz);
       if (!r.ok) { izlaz.appendChild(h('div', { class: 'greska-okvir', role: 'alert' }, h('strong', {}, 'AI ocjena nije dostupna. '), r.poruka || 'Pokušajte ponovo.')); return; }
-      try { U.SS.set(KLJ + r.izvjestaj.id, JSON.stringify(r)); } catch (e) { /* ignorisano */ }
+      try { U.SS.set(KLJ, JSON.stringify(r)); } catch (e) { /* ignorisano */ }
       izlaz.appendChild(prikaz(r));
     };
     return sekcija;

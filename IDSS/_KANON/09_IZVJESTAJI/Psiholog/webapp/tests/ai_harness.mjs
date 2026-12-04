@@ -1,8 +1,8 @@
 // Pokreće Edge funkciju u Nodeu s lažnim fetch-om: Supabase RPC odgovori dolaze iz fixtures.json, Gemini je lažan.
-import fs from 'node:fs';
+import fs from 'node:fs'; import url from 'node:url';
 const fx = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 let handler; globalThis.Deno = { serve: (h) => { handler = h; }, env: { toObject: () => ({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'anon', GEMINI_API_KEY: 'k' }) } };
-await import('file://' + process.argv[3]);
+await import(url.pathToFileURL(process.argv[3]).href);
 const gem = []; const rpcs = [];
 const mk = (st, b) => ({ ok: st < 400, status: st, json: async () => b });
 const GOOD = { ukupna_ocjena: 'dobra', sazetak: 'Sažetak.', snage: ['a'], zapazanja_i_nedostaci: ['b'], procjena_po_oblastima: [{ oblast: 'Učenici', procjena: 'ok' }],

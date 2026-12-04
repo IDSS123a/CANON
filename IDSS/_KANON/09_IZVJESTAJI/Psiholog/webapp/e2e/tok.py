@@ -6,9 +6,10 @@ from uzorak import potpun, rizik, prep
 from playwright.sync_api import sync_playwright
 t = T()
 R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-OUT = '/tmp/claude-0/e2e2'; os.makedirs(OUT, exist_ok=True)
+import pathlib, tempfile
+OUT = os.path.join(tempfile.gettempdir(), 'idss_psih_e2e'); os.makedirs(OUT, exist_ok=True)
 okvir.priprema()
-PAGE = 'file://' + R + '/index.html'
+PAGE = pathlib.Path(R, 'index.html').as_uri()
 
 def prijava(pg, em, lz='Lozinka123!'):
     pg.fill('#p-email', em); pg.fill('#p-loz', lz); pg.click('#p-dugme')
@@ -57,14 +58,14 @@ with sync_playwright() as p:
     print('inputs', pg.locator('input').count(), pg.locator('#p-dugme').inner_text(), pg.locator('text=Probni').count(), pg.locator('text=Supabase').count())
     t.check(pg.locator('input').count() == 2 and pg.locator('#p-dugme').text_content() == 'Prijavi se' and pg.locator('text=Probni').count() == 0 and pg.locator('text=Supabase').count() == 0, 'prijava: samo e-pošta, lozinka, Prijavi se')
     t.check('Psiholog' in pg.title(), 'naslov stranice', pg.title())
-    pg.screenshot(path=OUT + '/01_prijava.png')
+    okvir.slika(pg, OUT + '/01_prijava.png')
     prijava(pg, 'psiholog@idss.ba', 'pogresna'); pg.wait_for_selector('.greska-okvir')
     t.check('nisu ispravni' in pg.inner_text('#p-poruka'), 'pogrešna lozinka', pg.inner_text('#p-poruka'))
     prijava(pg, 'psiholog@idss.ba'); pg.wait_for_selector('.hero')
     pg.wait_for_timeout(1200)
     t.check(pg.locator('.hero canvas').count() == 1, 'hero: 3D platno')
     t.check('Psiholog' in pg.inner_text('header.traka') and 'Medina Karaga' in pg.inner_text('header.traka'), 'zaglavlje: ime i uloga')
-    pg.screenshot(path=OUT + '/02_pocetna.png')
+    okvir.slika(pg, OUT + '/02_pocetna.png')
     # kreiranje septembra
     pg.goto(PAGE + '#/novi/2026/9'); pg.wait_for_selector('#kor-ucenici', timeout=15000)
     t.check(pg.locator('#kor-ucenici').count() == 1, 'uređivač otvoren')
@@ -73,10 +74,10 @@ with sync_playwright() as p:
     pg.wait_for_timeout(2200)
     pg.click('#kor-pregled'); pg.wait_for_selector('#dug-podnesi')
     t.check(pg.locator('.uspjeh').count() == 1 and not pg.locator('#dug-podnesi').is_disabled(), 'pregled: potpun, može se podnijeti', pg.locator('.upozorenje').all_inner_texts())
-    pg.screenshot(path=OUT + '/03_pregled.png', full_page=True)
+    okvir.slika(pg, OUT + '/03_pregled.png', full_page=True)
     pg.click('#dug-podnesi'); pg.click('dialog button:has-text("Podnesi")')
     pg.wait_for_selector('dialog[open] >> text=Izvještaj je podnesen', timeout=15000)
-    pg.wait_for_timeout(1500); pg.screenshot(path=OUT + '/04_slavlje.png')
+    pg.wait_for_timeout(1500); okvir.slika(pg, OUT + '/04_slavlje.png')
     pg.click('dialog button:has-text("Nastavi")'); pg.wait_for_timeout(300)
     st = sql("select status, ciklus, revizija from psih.izvjestaji limit 1"); t.check(st.startswith('podnesen|1'), 'u bazi: podnesen', st)
     # štampa: memorandum bez bodova
@@ -95,10 +96,10 @@ with sync_playwright() as p:
     pg.wait_for_timeout(800)
     t.check('Medina Karaga' in pg.inner_text('main'), 'direktor vidi podneseno od psihologa')
     t.check(pg.locator('text=AI').count() > 0, 'direktor@idss.ba vidi AI karticu')
-    pg.screenshot(path=OUT + '/05_direktor.png', full_page=True)
+    okvir.slika(pg, OUT + '/05_direktor.png', full_page=True)
     iid = sql("select id from psih.izvjestaji limit 1")
     pg.goto(PAGE + '#/izvjestaj/' + iid); pg.wait_for_selector('text=Odluka', timeout=10000)
-    pg.screenshot(path=OUT + '/06_pregled_direktor.png', full_page=True)
+    okvir.slika(pg, OUT + '/06_pregled_direktor.png', full_page=True)
     t.check('Medina Karaga' in pg.inner_text('main'), 'pregled: ime psihologa')
     sys.stdout.flush()
     print(pg.inner_text('main')[:600])

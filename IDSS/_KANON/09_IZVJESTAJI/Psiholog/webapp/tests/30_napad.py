@@ -4,7 +4,7 @@ from lib import *
 from uzorak import potpun, rizik, prep
 import copy
 t = T()
-subprocess.run(['bash', os.path.dirname(os.path.abspath(__file__)) + '/reset.sh'], capture_output=True)
+reset()
 PS, DI, P2, ST = [str(uuid.uuid4()) for _ in range(4)]
 sql(f"""insert into auth.users(id,email) values ('{PS}','psiholog@idss.ba'),('{DI}','direktor@idss.ba'),('{P2}','psiholog2@idss.ba'),('{ST}','stranac@x.ba');
 select psih.dodaj_profil('psiholog@idss.ba','Medina Karaga','psiholog',date '2026-09-01','+38761000000');

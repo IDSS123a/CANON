@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-jk6wEm6KobXja4QG/8K9s/AyGgzDsEA1a8Yq69cQEnw=' 'sha256-Isa/SfToa2clhTQeF6iIT5yPdoLjBaNAvdNIqmRJvK4=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-DKhZviCrXL6J2yDdpVbnJJ3csZjRzHDD+oYQtQ6ymPo='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-jk6wEm6KobXja4QG/8K9s/AyGgzDsEA1a8Yq69cQEnw=' 'sha256-wE/xPLFTAaFSYQ0oRdK/Ah3tcAyWgpLFwdcmRCG4zWE=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-DKhZviCrXL6J2yDdpVbnJJ3csZjRzHDD+oYQtQ6ymPo='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Psiholog · Mjesečni izvještaj</title>
 <style>
 :root{
@@ -1009,7 +1009,10 @@ const Api = (() => {
     },
     async odjava() {
       if (sesija) await http('/auth/v1/logout', { method: 'POST' });
-      sesija = null; ssSet('idss_psih_sesija', null); return { ok: true };
+      sesija = null; ssSet('idss_psih_sesija', null);
+      // AI ocjene ove sesije ne ostaju u pregledniku nakon odjave (PS-02). Nespremljeni unos psihologa (idss_nacrt_*) namjerno ostaje.
+      try { const ss = window.sessionStorage; Object.keys(ss).filter(k => k.indexOf('idss_ai_') === 0).forEach(k => ss.removeItem(k)); } catch (e) { /* privatni prozor */ }
+      return { ok: true };
     },
     profil: () => rpc('idss_psih_profil'),
     pocetna: () => rpc('idss_psih_pocetna'),
@@ -1022,12 +1025,18 @@ const Api = (() => {
     odobri: (id, rev, ocj, kom, z) => rpc('idss_psih_odobri', { p_id: id, p_revizija: rev, p_ocjena: ocj, p_komentar: kom || null, p_zahtjev: z || null }),
     trag: id => rpc('idss_psih_trag', { p_id: id }),
     arhiva: () => rpc('idss_psih_arhiva'),
-    async aiOcjena() {
-      if (sesija && sesija.istice - Date.now() < 30000) { if (!(await obnoviToken())) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; } }
-      const r = await http('/functions/v1/psih-ai-ocjena', { method: 'POST', body: '{}', timeout: 100000 });
+    // Revizija 05.12.2026. (PS-01): kao rpc() — bez sesije nema poziva; prekid mreže pri osvježavanju ne briše sesiju;
+    // na 401 jedan pokušaj osvježavanja prijave. Čekanje 130 s (funkcija završava najkasnije za ~85 s).
+    async aiOcjena(drugiPut) {
+      if (!sesija) return ISTEKLO;
+      if (sesija.istice - Date.now() < 30000 && !drugiPut) { const o = await obnoviToken(); if (o === null) return MREZA; if (!o) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; } }
+      const r = await http('/functions/v1/psih-ai-ocjena', { method: 'POST', body: '{}', timeout: 130000 });
       if (!r) return MREZA;
       if (r.status === 404) return { ok: false, kod: 'NIJE_POSTAVLJENO', poruka: 'AI funkcija nije postavljena na serveru (potrebno je postaviti funkciju „psih-ai-ocjena“ u Supabaseu).' };
-      if (r.status === 401) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; }
+      if (r.status === 401) {
+        if (!drugiPut) { const o = await obnoviToken(); if (o) return Supa.aiOcjena(true); if (o === null) return MREZA; }
+        sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO;
+      }
       if (!r.tijelo || typeof r.tijelo.ok !== 'boolean') return { ok: false, kod: 'GRESKA_SERVERA', poruka: 'AI ocjena trenutno nije dostupna. Pokušajte ponovo.' };
       return r.tijelo;
     },
@@ -1041,7 +1050,7 @@ const Api = (() => {
     odjava: () => Supa.odjava(),
     profil: Supa.profil, pocetna: Supa.pocetna, ucitaj: Supa.ucitaj, kreiraj: Supa.kreiraj,
     spremi: Supa.spremi, podnesi: Supa.podnesi, vrati: Supa.vrati, odluka: Supa.odluka,
-    odobri: Supa.odobri, trag: Supa.trag, arhiva: Supa.arhiva, aiOcjena: Supa.aiOcjena,
+    odobri: Supa.odobri, trag: Supa.trag, arhiva: Supa.arhiva, aiOcjena: () => Supa.aiOcjena(false),
   };
 })();
 if (typeof module !== 'undefined') module.exports = Api;
@@ -2199,7 +2208,7 @@ const UI = (() => {
     const c = window.IDSS_CONFIG || {}; return !!(c.ai_email && p.email && String(p.email).toLowerCase() === String(c.ai_email).toLowerCase());
   };
   const lista = a => (a && a.length ? h('ul', { class: 'ai-lista' }, a.map(x => h('li', {}, x))) : h('p', { class: 'sitno', style: 'color:var(--ink2)' }, 'Nema stavki.'));
-  const KLJ = 'idss_ai_';
+  const KLJ = 'idss_ai_psih_posljednji';   // posljednja AI ocjena u ovoj sesiji preglednika; briše se pri odjavi
   function prikaz(r) {
     const o = r.ocjena, i = r.izvjestaj, pr = o.preporuka_direktoru;
     const boja = { 'odobriti': 'odobren', 'odobriti uz napomene': 'podnesen', 'vratiti na dopunu': 'vracen' }[pr.odluka] || 'nacrt';
@@ -2222,12 +2231,21 @@ const UI = (() => {
     const sekcija = h('section', { class: 'kartica ai-kartica', style: 'margin-top:1rem', id: 'ai-ocjena' }, h('h2', {}, 'AI ocjena posljednjeg izvještaja'),
       h('p', { class: 'sitno', style: 'color:var(--ink2)' }, 'Stručna procjena posljednjeg izvještaja koji je psiholog podnio i preporuka za Vašu odluku. Savjetodavna je i ne zamjenjuje Vašu procjenu. Za procjenu se šalje sadržaj izvještaja bez imena i kontakta psihologa, a bodovi se ne uzimaju u obzir.'),
       h('div', { style: 'margin:.6rem 0' }, dug), izlaz);
+    // Povratak na ekran: prikaži posljednju ocjenu iz ove sesije umjesto prazne kartice (revizija 05.12.2026., PS-02).
+    try {
+      const s = U.SS.get(KLJ), r = s ? JSON.parse(s) : null;
+      if (r && r.ok && r.ocjena && r.izvjestaj) {
+        dug.textContent = 'Ponovo zatraži AI ocjenu';
+        izlaz.appendChild(h('p', { class: 'sitno', style: 'color:var(--ink2)' }, 'Prikazana je posljednja AI ocjena zatražena u ovoj sesiji.'));
+        izlaz.appendChild(prikaz(r));
+      }
+    } catch (e) { U.SS.set(KLJ, null); }
     dug.onclick = async () => {
       dug.disabled = true; dug.textContent = 'AI procjena je u toku…'; prazni(izlaz); izlaz.appendChild(U.ucitava('AI priprema procjenu (do nekoliko desetina sekundi)…'));
       const r = await Api.aiOcjena();
       dug.disabled = false; dug.textContent = 'Ponovo zatraži AI ocjenu'; prazni(izlaz);
       if (!r.ok) { izlaz.appendChild(h('div', { class: 'greska-okvir', role: 'alert' }, h('strong', {}, 'AI ocjena nije dostupna. '), r.poruka || 'Pokušajte ponovo.')); return; }
-      try { U.SS.set(KLJ + r.izvjestaj.id, JSON.stringify(r)); } catch (e) { /* ignorisano */ }
+      try { U.SS.set(KLJ, JSON.stringify(r)); } catch (e) { /* ignorisano */ }
       izlaz.appendChild(prikaz(r));
     };
     return sekcija;
