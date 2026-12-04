@@ -81,7 +81,10 @@ const Api = (() => {
     },
     async odjava() {
       if (sesija) await http('/auth/v1/logout', { method: 'POST' });
-      sesija = null; ssSet('idss_psih_sesija', null); return { ok: true };
+      sesija = null; ssSet('idss_psih_sesija', null);
+      // AI ocjene ove sesije ne ostaju u pregledniku nakon odjave (PS-02). Nespremljeni unos psihologa (idss_nacrt_*) namjerno ostaje.
+      try { const ss = window.sessionStorage; Object.keys(ss).filter(k => k.indexOf('idss_ai_') === 0).forEach(k => ss.removeItem(k)); } catch (e) { /* privatni prozor */ }
+      return { ok: true };
     },
     profil: () => rpc('idss_psih_profil'),
     pocetna: () => rpc('idss_psih_pocetna'),
@@ -94,12 +97,18 @@ const Api = (() => {
     odobri: (id, rev, ocj, kom, z) => rpc('idss_psih_odobri', { p_id: id, p_revizija: rev, p_ocjena: ocj, p_komentar: kom || null, p_zahtjev: z || null }),
     trag: id => rpc('idss_psih_trag', { p_id: id }),
     arhiva: () => rpc('idss_psih_arhiva'),
-    async aiOcjena() {
-      if (sesija && sesija.istice - Date.now() < 30000) { if (!(await obnoviToken())) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; } }
-      const r = await http('/functions/v1/psih-ai-ocjena', { method: 'POST', body: '{}', timeout: 100000 });
+    // Revizija 05.12.2026. (PS-01): kao rpc() — bez sesije nema poziva; prekid mreže pri osvježavanju ne briše sesiju;
+    // na 401 jedan pokušaj osvježavanja prijave. Čekanje 130 s (funkcija završava najkasnije za ~85 s).
+    async aiOcjena(drugiPut) {
+      if (!sesija) return ISTEKLO;
+      if (sesija.istice - Date.now() < 30000 && !drugiPut) { const o = await obnoviToken(); if (o === null) return MREZA; if (!o) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; } }
+      const r = await http('/functions/v1/psih-ai-ocjena', { method: 'POST', body: '{}', timeout: 130000 });
       if (!r) return MREZA;
       if (r.status === 404) return { ok: false, kod: 'NIJE_POSTAVLJENO', poruka: 'AI funkcija nije postavljena na serveru (potrebno je postaviti funkciju „psih-ai-ocjena“ u Supabaseu).' };
-      if (r.status === 401) { sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO; }
+      if (r.status === 401) {
+        if (!drugiPut) { const o = await obnoviToken(); if (o) return Supa.aiOcjena(true); if (o === null) return MREZA; }
+        sesija = null; ssSet('idss_psih_sesija', null); return ISTEKLO;
+      }
       if (!r.tijelo || typeof r.tijelo.ok !== 'boolean') return { ok: false, kod: 'GRESKA_SERVERA', poruka: 'AI ocjena trenutno nije dostupna. Pokušajte ponovo.' };
       return r.tijelo;
     },
@@ -113,7 +122,7 @@ const Api = (() => {
     odjava: () => Supa.odjava(),
     profil: Supa.profil, pocetna: Supa.pocetna, ucitaj: Supa.ucitaj, kreiraj: Supa.kreiraj,
     spremi: Supa.spremi, podnesi: Supa.podnesi, vrati: Supa.vrati, odluka: Supa.odluka,
-    odobri: Supa.odobri, trag: Supa.trag, arhiva: Supa.arhiva, aiOcjena: Supa.aiOcjena,
+    odobri: Supa.odobri, trag: Supa.trag, arhiva: Supa.arhiva, aiOcjena: () => Supa.aiOcjena(false),
   };
 })();
 if (typeof module !== 'undefined') module.exports = Api;
