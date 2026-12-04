@@ -18,7 +18,16 @@ const FX = {
 const mk = (st, b) => ({ ok: st >= 200 && st < 300, status: st, json: async () => { if (b === undefined) throw new Error('bez tijela'); return b; } });
 const GOOD = { ukupna_ocjena: 'dobra', sazetak: 'Sažetak.', snage: ['a'], zapazanja_i_nedostaci: ['b'], procjena_po_oblastima: [{ oblast: 'Učenici', procjena: 'ok' }],
   preporuka_direktoru: { odluka: 'odobriti uz napomene', obrazlozenje: 'Jer.', koraci: ['k'] }, pitanja_za_psihologa: ['p?'], ogranicenja: 'nema' };
-const OK = () => mk(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(GOOD) }] } }], modelVersion: 'lazni-model' });
+// v6 prima odgovor u dijelovima (SSE). Lažni odgovor: ispravan JSON podijeljen u dva događaja, a prvi red presječen usred.
+const enc = new TextEncoder();
+const sse = (komadi, otvoren = false) => new Response(new ReadableStream({ start(c) { for (const x of komadi) c.enqueue(enc.encode(x)); if (!otvoren) c.close(); } }), { status: 200 });
+const dogadjaj = (o) => 'data: ' + JSON.stringify(o) + '\r\n\r\n';   // CRLF kao u stvarnom SSE
+const OK = () => { const s = JSON.stringify(GOOD), pola = Math.floor(s.length / 2);
+  const d1 = dogadjaj({ candidates: [{ content: { parts: [{ text: s.slice(0, pola) }] } }] });
+  const d2 = dogadjaj({ candidates: [{ content: { parts: [{ text: s.slice(pola) }] }, finishReason: 'STOP' }], usageMetadata: { candidatesTokenCount: 50, thoughtsTokenCount: 7 }, modelVersion: 'lazni-model' });
+  return sse([d1.slice(0, 20), d1.slice(20), d2]); };
+const PONAVLJA = () => sse(Array.from({ length: 60 }, () => dogadjaj({ candidates: [{ content: { parts: [{ text: 'Ista rečenica se ponavlja bez kraja i bez smisla, iznova i iznova. ' .repeat(4) }] } }] })));
+const ZASTANE = () => sse([dogadjaj({ candidates: [{ content: { parts: [{ text: '{"ukupna' }] } }] })], true);
 let gem = [], gemOdg;
 const f = async (u, i) => {
   if (u.includes('generativelanguage')) { const model = u.split('/models/')[1].split(':')[0]; const b = JSON.parse(i.body); gem.push({ u, model, puno: !!b.generationConfig.thinkingConfig, b, h: i.headers }); return gemOdg(model, b); }
@@ -29,14 +38,17 @@ const ROKOVI = []; const origTimeout = AbortSignal.timeout.bind(AbortSignal);
 AbortSignal.timeout = (ms) => { ROKOVI.push(ms); return origTimeout(ms); };
 globalThis.fetch = f;   // funkcija koristi globalni fetch: nijedan poziv ne izlazi na mrežu
 await import(url.pathToFileURL(FN).href);
-const realSetTimeout = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => realSetTimeout(fn, 0);   // pauza između krugova bez čekanja
+// Pauza između krugova (3 s) bez čekanja; rok jednog modela (≥ 30 s) skraćen na 40 ms da se istek može testirati.
+const TAJMERI = []; const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms) => { if (ms >= 30000) TAJMERI.push(ms); return realSetTimeout(fn, ms === 3000 ? 0 : ms >= 30000 ? 40 : ms); };
+const LOG = []; const origErr = console.error; console.error = (...a) => { LOG.push(a.join(' ')); };
 const poziv = async (auth, m = 'POST', env = baza, odg = OK) => { gem = []; gemOdg = odg; ENV = env; const r = await handler(new Request('https://x/f', { method: m, headers: auth ? { authorization: auth } : {} })); return { http: r.status, ...(r.status === 204 ? {} : await r.json()) }; };
 let prolaz = 0, pad = 0; const t = (uslov, opis, x) => { if (uslov) prolaz++; else { pad++; console.log('PAD:', opis, x === undefined ? '' : JSON.stringify(x).slice(0, 600)); } };
 
 // 1. Uspjeh + anonimizacija
 let r = await poziv(D);
 t(r.ok && r.ocjena.ukupna_ocjena === 'dobra' && r.izvjestaj.id === 'iz-1' && r.izvjestaj.mjesec === 11, 'direktor dobija ocjenu posljednjeg podnesenog izvještaja', r);
-t(r.verzija === 'v5' && r.model === 'lazni-model', 'odgovor nosi verziju funkcije i model', r);
+t(r.verzija === 'v6' && r.model === 'lazni-model', 'odgovor nosi verziju funkcije i model', r);
 t(gem.length === 1 && gem[0].model === 'gemini-3.8-flash', 'prvi pokušaj je gemini-3.8-flash', gem.map(g => g.model));
 const q = JSON.stringify(gem[0].b);
 t(!q.includes(IME) && !q.includes(TEL) && !q.includes(MAIL), 'ime, telefon i e-pošta psihologa nisu poslani modelu');
@@ -53,7 +65,7 @@ r = await poziv(D, 'POST', baza, (m, b) => b.generationConfig.thinkingConfig ? m
 t(r.ok && gem.length === 2 && gem[0].puno && !gem[1].puno && gem[1].model === 'gemini-3.8-flash', '400 → isti model bez thinkingConfig', gem.map(g => [g.model, g.puno]));
 // 5. Svi modeli 404 → jasna poruka s HTTP kodom, detaljima i verzijom
 r = await poziv(D, 'POST', baza, () => mk(404, { error: { message: 'gone' } }));
-t(!r.ok && r.kod === 'GRESKA_AI' && /HTTP 404/.test(r.poruka) && /\[funkcija v5\]/.test(r.poruka) && /gemini-3\.5-flash-lite: 404/.test(r.poruka), 'svi 404 → poruka s HTTP 404, tragom i verzijom', r);
+t(!r.ok && r.kod === 'GRESKA_AI' && /HTTP 404/.test(r.poruka) && /\[funkcija v6\]/.test(r.poruka) && /gemini-3\.5-flash-lite: 404/.test(r.poruka), 'svi 404 → poruka s HTTP 404, tragom i verzijom', r);
 t(gem.length === 4, 'svaki od 4 modela pokušan tačno jednom', gem.length);
 // 6. 429 → odmah stop (kvota), bez drugih modela
 r = await poziv(D, 'POST', baza, () => mk(429, { error: { message: 'quota' } }));
@@ -71,12 +83,12 @@ t(r.ok && gem.length === 5, '503 u prvom krugu → uspjeh u drugom', gem.length)
 r = await poziv(D, 'POST', baza, (m) => { if (m === 'gemini-3.8-flash') throw new DOMException('timeout', 'TimeoutError'); return OK(); });
 t(r.ok && gem.map(g => g.model).join() === 'gemini-3.8-flash,gemini-3.6-flash', 'isteklo vrijeme → sljedeći model', gem.map(g => g.model));
 r = await poziv(D, 'POST', baza, () => { throw new DOMException('timeout', 'TimeoutError'); });
-t(!r.ok && /nije odgovorila na vrijeme/.test(r.poruka) && /bez odgovora/.test(r.poruka), 'svi istekli → poruka o vremenu s tragom', r);
+t(!r.ok && /nije odgovorila na vrijeme/.test(r.poruka) && /bez prvog dijela/.test(r.poruka), 'svi istekli → poruka o vremenu s tragom', r);
 // 11. Neispravan JSON od modela
 r = await poziv(D, 'POST', baza, () => mk(200, { candidates: [{ content: { parts: [{ text: 'nije json' }] }, finishReason: 'MAX_TOKENS' }] }));
 t(!r.ok && r.kod === 'GRESKA_AI' && /MAX_TOKENS/.test(r.poruka), 'neispravan AI odgovor → greška s razlogom', r);
 r = await poziv(D, 'POST', baza, () => ({ ok: true, status: 200, json: async () => { throw new Error('x'); } }));
-t(!r.ok && /Neispravan odgovor/.test(r.poruka), 'neparsiv odgovor → greška', r);
+t(!r.ok && /neispravan odgovor/i.test(r.poruka), 'neparsiv odgovor → greška', r);
 // 12. Ovlaštenja i metode (nepromijenjeno ponašanje)
 r = await poziv(P); t(!r.ok && r.kod === 'NEOVLASTEN' && r.http === 403 && gem.length === 0, 'psihologu zabranjeno, model se ne poziva', r);
 r = await poziv(null); t(!r.ok && r.http === 401, 'bez prijave → 401', r);
@@ -87,8 +99,26 @@ r = await poziv(D, 'POST', { ...baza, GEMINI_API_KEY: '' }); t(!r.ok && r.kod ==
 r = await poziv(D, 'POST', { ...baza, AI_DOZVOLJENI_EMAIL: 'neko.drugi@idss.ba' }); t(!r.ok && r.kod === 'NEOVLASTEN', 'drugi direktorov e-mail nije dozvoljen', r);
 
 // 13. Vremenska ograničenja (N-02): po modelu najviše 45 s, ukupno ispod 100 s čekanja objavljene stranice
-ROKOVI.length = 0; r = await poziv(D, 'POST', baza, () => { throw new DOMException('timeout', 'TimeoutError'); });
-const gemRokovi = ROKOVI.filter(ms => ms !== 20000);
-t(gemRokovi.length > 0 && Math.max(...gemRokovi) <= 45000, 'svaki poziv modela traje najviše 45 s', gemRokovi);
-t(gemRokovi.length > 0 && Math.max(...gemRokovi) <= 85000, 'ukupni okvir 85 s (stranica čeka 100 s)', gemRokovi);
+TAJMERI.length = 0; r = await poziv(D, 'POST', baza, () => { throw new DOMException('timeout', 'TimeoutError'); });
+t(TAJMERI.length > 0 && Math.max(...TAJMERI) <= 45000, 'svaki poziv modela traje najviše 45 s', TAJMERI);
+// 14. v6: odgovor u dijelovima (SSE), presječen red se ispravno sastavlja; koristi se streamGenerateContent
+r = await poziv(D);
+t(r.ok && r.ocjena.sazetak === 'Sažetak.' && r.model === 'lazni-model', 'odgovor u dijelovima ispravno sastavljen', r);
+t(gem[0].u.includes(':streamGenerateContent?alt=sse'), 'poziva se streamGenerateContent (SSE)', gem[0].u);
+// 15. v6: model koji ponavlja tekst prekida se odmah i red prelazi na sljedeći model
+r = await poziv(D, 'POST', baza, (m) => m === 'gemini-3.8-flash' ? PONAVLJA() : OK());
+t(r.ok && gem.map(g => g.model).join() === 'gemini-3.8-flash,gemini-3.6-flash', 'ponavljanje → prekid i sljedeći model', gem.map(g => g.model));
+t(LOG.some(l => l.includes('razlog=ponavljanje teksta')), 'ponavljanje je zabilježeno u zapisu');
+r = await poziv(D, 'POST', baza, () => PONAVLJA());
+t(!r.ok && /nije u očekivanom obliku/.test(r.poruka) && /ponavljanje teksta/.test(r.poruka), 'svi ponavljaju → jasna poruka', r);
+// 16. v6: model koji pošalje prvi dio pa zastane → istek, sljedeći model
+LOG.length = 0; r = await poziv(D, 'POST', baza, (m) => m === 'gemini-3.8-flash' ? ZASTANE() : OK());
+t(r.ok && gem.length === 2, 'zastoj nakon prvog dijela → istek i sljedeći model', gem.map(g => g.model));
+t(LOG.some(l => l.includes('razlog=isteklo vrijeme') && /"ms_prvi":\d+/.test(l)), 'zabilježeno vrijeme do prvog dijela', LOG);
+// 17. Zapis sadrži samo brojeve: nikad sadržaj izvještaja, odgovora ni identitet
+LOG.length = 0; await poziv(D); await poziv(D, 'POST', baza, () => PONAVLJA()); await poziv(D, 'POST', baza, (m) => m === 'gemini-3.8-flash' ? ZASTANE() : OK());
+const sve = LOG.join('\n');
+t(LOG.length > 0 && !/Sintetički|Sažetak|Ista rečenica|ukupna|Testna|38761|primjer\.ba/.test(sve), 'zapis ne sadrži sadržaj ni lične podatke', sve.slice(0, 500));
+t(/"misli":7/.test(sve) && /"izlaz":50/.test(sve), 'zapis sadrži tokene razmišljanja i izlaza', sve.slice(0, 500));
+console.error = origErr;
 console.log(`AI funkcija (psiholog): ${prolaz} prolaz, ${pad} pad`); process.exit(pad ? 1 : 0);
