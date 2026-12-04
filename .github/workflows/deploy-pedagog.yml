@@ -35,7 +35,8 @@ jobs:
       - name: Prepare website
         run: |
           mkdir -p _site
-          cp -R "IDSS/_KANON/09_IZVJESTAJI/Pedagog/webapp/." _site/
+          # Only the built app is published (never setup SQL, tests or docs: they may hold personal data).
+          cp "IDSS/_KANON/09_IZVJESTAJI/Pedagog/webapp/index.html" _site/index.html
           mkdir -p _site/Psiholog
           cp "IDSS/_KANON/09_IZVJESTAJI/Psiholog/webapp/index.html" _site/Psiholog/index.html
           mkdir -p _site/Pedagosko-vodstvo
