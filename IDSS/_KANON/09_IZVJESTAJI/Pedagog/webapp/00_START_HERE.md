@@ -20,8 +20,9 @@ Continue the existing institutional work by first auditing the canonical reposit
 - Director: reviews summaries, indicators, risks, overdue actions, and recommendations requiring decisions.
 - Archive: monthly archive and change history are required.
 - Frontend: one standalone HTML document with embedded CSS and JavaScript.
-- Backend: Google Sheets; Google Apps Script is the mediator.
-- Explicit exclusions: React, Node.js server, Supabase, and an additional server.
+- Backend: Supabase — Auth plus PostgreSQL with RLS; the browser calls only the `idss_*` RPC functions and the `ai-ocjena` Edge Function. This supersedes the original Google Sheets + Apps Script choice (see `docs/DECISION_LOG.md` D-01).
+- Build: `index.html` is generated from `src/` by `build.py`; never edit `index.html` by hand.
+- Explicit exclusions: React, Node.js server, an additional application server, and front-end libraries.
 - UX direction: polished AAA-quality 3D/gamified visual experience, but clarity, accessibility, speed, and institutional professionalism take priority.
 - Progress/reward terminology: use “IDSS bodovi”; do not use “XP”.
 - External visual asset: official IDSS logo at https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png. No external fonts, CDNs, icon libraries, analytics, or other remote visual assets.

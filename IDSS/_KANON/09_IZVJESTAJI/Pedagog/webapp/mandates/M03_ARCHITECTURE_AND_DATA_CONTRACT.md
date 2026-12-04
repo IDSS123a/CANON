@@ -4,10 +4,12 @@
 Define a secure, maintainable implementation within the explicitly required lightweight stack.
 
 ## Required architecture
-- `index.html`: one standalone frontend file with embedded CSS/JS.
-- Google Apps Script: validation, authentication/authorization checks, data access, state transitions, and audit events.
-- Google Sheets: private storage for application data; never make a spreadsheet publicly readable/writable as a workaround.
-- Configuration documentation: explain where the Apps Script endpoint and non-secret settings are configured. No credentials or privileged secrets in the HTML.
+- `index.html`: one standalone frontend file with embedded CSS/JS, generated from `src/` by `build.py`.
+- Supabase RPC functions (`idss_*`, SECURITY DEFINER): validation, authorization checks, data access, state transitions, and audit events.
+- Supabase PostgreSQL: private storage with RLS on every table and no table grants to `anon`/`authenticated`; never open table access as a workaround.
+- Supabase Edge Function `ai-ocjena`: AI assessment; its source is kept in `supabase/functions/`.
+- Configuration documentation: explain where the Supabase URL, public anon key and non-secret settings are configured. No credentials or privileged secrets in the HTML.
+- This supersedes the original Google Sheets + Apps Script architecture (see `docs/DECISION_LOG.md` D-01).
 
 ## Required outputs
 - `ARCHITECTURE.md`
@@ -26,7 +28,7 @@ For every entity/field, document:
 - Retention/archive behaviour only when confirmed.
 - Whether it contains personal or confidential information.
 
-## Apps Script contract
+## RPC contract
 For each operation document:
 - Operation name and input schema.
 - Authentication and authorization method.
@@ -38,7 +40,7 @@ For each operation document:
 - Rate/abuse considerations and expected payload limits.
 
 ## Critical security gate
-Apps Script deployment identity and access settings must be validated against the actual intended user accounts. The frontend must not decide a user's role from editable browser state. Hiding a button is not authorization. If secure role separation cannot be demonstrated in the selected deployment model, mark the architecture BLOCKED and present the smallest viable decision to the Director.
+Supabase Auth settings (sign-up disabled) and the profile roles must be validated against the actual intended user accounts. The frontend must not decide a user's role from editable browser state. Hiding a button is not authorization. If secure role separation cannot be demonstrated in the selected deployment model, mark the architecture BLOCKED and present the smallest viable decision to the Director.
 
 ## Acceptance criteria
 - No unresolved contradiction between report workflow, schema, and API.
