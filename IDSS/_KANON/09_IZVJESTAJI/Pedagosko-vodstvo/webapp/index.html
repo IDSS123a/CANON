@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-tdmRNCVME+JtI+fydMgcP2JVY48b2aUKDUJuXsinnYU=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-KB1i8ryA3cmPiE4wlbzcgBXp81PBJvZ6oPZbLkHhtqE='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-JwlePAuDhYyXXzHUtUsnnrDgxm/yUDovrXHLchTmXA4=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-KB1i8ryA3cmPiE4wlbzcgBXp81PBJvZ6oPZbLkHhtqE='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Pedagoško vodstvo</title>
 <style>
 
@@ -797,91 +797,49 @@ const L = (() => {
   /* ---------- Klijentska validacija predaje (server validira opet) ---------- */
   function nedostajuObavezna(sadrzaj) {
     const f = [];
-    if (!sadrzaj || !sadrzaj.B || !(sadrzaj.B.sazetak || '').trim()) f.push('B: Sažetak mjeseca');
-    if (!sadrzaj || !sadrzaj.N || !(sadrzaj.N.opca_procjena || '').trim()) f.push('N: Opća procjena');
-    if (!sadrzaj || !sadrzaj.N || !(sadrzaj.N.fokus_narednog || '').trim()) f.push('N: Fokus narednog mjeseca');
-    if (!sadrzaj || !Array.isArray(sadrzaj.E) || sadrzaj.E.length === 0) f.push('E: Harmonizacija (najmanje jedan analitički red)');
+    // Ista pravila kao server (lider.idss_pv_validiraj, revizija 05.12.2026.): obavezna polja obrasca B, E i N.
+    const tekst = (c, k) => String((sadrzaj && sadrzaj[c] && sadrzaj[c][k]) || '').trim();
+    if (!tekst('B', 'postignuca')) f.push('B: Najvažnija realizovana postignuća');
+    if (!tekst('B', 'prioriteti')) f.push('B: Prioriteti za naredni mjesec');
+    const redovi = sadrzaj && Array.isArray(sadrzaj.E) ? sadrzaj.E : [];
+    if (!redovi.some(r => r && typeof r === 'object' && Object.values(r).some(v => String(v ?? '').trim())))
+      f.push('E: Harmonizacija (najmanje jedan popunjen analitički red)');
+    if (!tekst('N', 'opca_procjena')) f.push('N: Opća procjena');
+    if (!tekst('N', 'fokus_narednog')) f.push('N: Fokus narednog mjeseca');
     return f;
-  }
-
-  /* ---------- Demo podaci (sintetički, nikad stvarni) ---------- */
-  function demoPodaci() {
-    const sada = new Date(); const godina = sada.getFullYear(); const mjesec = sada.getMonth() + 1;
-    return {
-      aktivnosti: [
-        { id: 'a1', godina, mjesec, ustanova: 'IDSS', vrsta: 'OPAZANJE', planirano: false, naslov: 'Opažanje nastave matematike, VII razred', opis: 'Organizacija razreda i motivacija.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-08`, dokaz: 'Zapis opažanja u planu rada', kpi_kod: 'OPAZANJE' },
-        { id: 'a2', godina, mjesec, ustanova: 'IDSS', vrsta: 'KONSULTACIJA', planirano: false, naslov: 'Konsultacija: diferencijacija zadatka', opis: 'Dogovoreni koraci za tri nastavnika.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-12`, dokaz: 'Zapis konsultacije', kpi_kod: 'KONSULTACIJE' },
-        { id: 'a3', godina, mjesec, ustanova: 'IMH', vrsta: 'OPAZANJE', planirano: false, naslov: 'Posmatranje odgojnog rada — praktični život', opis: 'Interakcija odgajatelj–dijete, samostalnost.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-06`, dokaz: 'Zapis posmatranja', kpi_kod: 'OPAZANJE' },
-        { id: 'a4', godina, mjesec, ustanova: 'IMH', vrsta: 'PREVENTIVA', planirano: false, naslov: 'Razvojna aktivnost: emocionalna regulacija', opis: 'Grupna aktivnost u dva odjeljenja.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-15`, dokaz: 'Plan i kratka evaluacija', kpi_kod: 'PREVENTIVNE' },
-        { id: 'a5', godina, mjesec, ustanova: 'IDSS', vrsta: 'RODITELJI', planirano: true, naslov: 'Plan: roditeljska konsultacija — tranzicija devetaša', opis: '', datum: `${godina}-${String(mjesec).padStart(2,'0')}-22`, dokaz: '', kpi_kod: 'RODITELJSKE_KONSULTACIJE' }
-      ],
-      kpi_rezultati: [
-        { id: 'k1', kod: 'OPAZANJE', ustanova: 'IDSS', godina, mjesec, stvarno: 4, znak: 'OK', dokaz: 'Registar aktivnosti', razlog: '', korektivna_mjera: '', odgovorna: '', rok: null, kritican_propust: false },
-        { id: 'k2', kod: 'OPAZANJE', ustanova: 'IMH', godina, mjesec, stvarno: 3, znak: 'OK', dokaz: 'Registar aktivnosti', razlog: 'Jedno opažanje premješteno zbog adaptacije grupe', korektivna_mjera: 'Nadoknada u narednoj sedmici', odgovorna: 'Amina Habul', rok: null, kritican_propust: false },
-        { id: 'k3', kod: 'MENTORSKE_SESIJE', ustanova: 'IDSS', godina, mjesec, stvarno: 4, znak: 'OK', dokaz: 'Registar mentorskih sesija', razlog: '', korektivna_mjera: '', odgovorna: '', rok: null, kritican_propust: false },
-        { id: 'k4', kod: 'PREPORUKE_STATUS', ustanova: 'ZAJEDNICKO', godina, mjesec, stvarno: 85, znak: 'OK', dokaz: 'Registar preporuka', razlog: '', korektivna_mjera: '', odgovorna: '', rok: null, kritican_propust: false },
-        { id: 'k5', kod: 'RADIONICA_STRUCNO', ustanova: 'IMH', godina, mjesec, stvarno: null, znak: 'MISSING_DATA', dokaz: '', razlog: 'Radionica zakazana za kraj mjeseca', korektivna_mjera: '', odgovorna: 'Amina Habul', rok: null, kritican_propust: false }
-      ],
-      mentorske_sesije: [
-        { id: 'm1', osoba: 'ADNANA_AGIC', ustanova: 'IDSS', datum: `${godina}-${String(mjesec).padStart(2,'0')}-03`, trajanje_min: 60, tema: 'Plan mjesečnih prioriteta', cilj: 'Dva razvojna cilja', dogovoreni_koraci: 'Pripremiti opažanja za VII razred', rok_koraka: `${godina}-${String(mjesec).padStart(2,'0')}-18`, naredni_termin: `${godina}-${String(mjesec).padStart(2,'0')}-10`, opazanja: '' },
-        { id: 'm2', osoba: 'AMINA_HRUSTEMOVIC', ustanova: 'IMH', datum: `${godina}-${String(mjesec).padStart(2,'0')}-05`, trajanje_min: 60, tema: 'Adaptacija nove grupe', cilj: 'Rutine i emocionalna sigurnost', dogovoreni_koraci: 'Uvesti vizuelni raspored dana', rok_koraka: `${godina}-${String(mjesec).padStart(2,'0')}-20`, naredni_termin: `${godina}-${String(mjesec).padStart(2,'0')}-12`, opazanja: '' }
-      ],
-      radionice: [
-        { id: 'r1', ustanova: 'IDSS', ciljna_grupa: 'STRUCNO_OSOBLJE', tema: 'Pozitivna disciplina i upravljanje razredom', cilj: 'Primijeniti tri tehnike u nastavi', datum: `${godina}-${String(mjesec).padStart(2,'0')}-14`, evaluacija: 'Visoka korisnost (evaluacioni listići)', primjena: 'Provjera kroz opažanja u narednom mjesecu' }
-      ],
-      potencijali: [
-        { id: 'p1', ustanova: 'IMH', oznaka: 'IMH-2027-03', domen: 'Jezik i komunikacija', izvori: 'Posmatranje (2×), portfolio radova, razgovor s odgajateljicom', glas_djeteta: 'Bira jezičke aktivnosti u slobodnom radu', cilj: 'Obogaćivanje jezičkih aktivnosti', plan_obogacivanja: 'Dvojezični projekat priča', odgovorna: 'Odgajateljica + Amina Habul', pocetak: `${godina}-${String(mjesec).padStart(2,'0')}-02`, pregled: `${godina}-${String((mjesec % 12) + 1).padStart(2,'0')}-02`, status: 'PRIMJENA', dobrobit: 'Visok angažman' }
-      ],
-      tranzicije_koraci: [
-        { id: 't1', tranzicija: 'IX_SREDNJA', godina, naziv: 'Samoprocjena interesa — svi učenici IX razreda', datum_plan: `${godina}-${String(mjesec).padStart(2,'0')}-10`, datum_real: `${godina}-${String(mjesec).padStart(2,'0')}-09`, status: 'REALIZOVANO', dokaz: 'Individualni profili interesa', napomena: '' },
-        { id: 't2', tranzicija: 'IMH_PREDSKOLSKA', godina, naziv: 'Zajednička aktivnost s predškolskom grupom IDSS-a', datum_plan: `${godina}-${String(mjesec).padStart(2,'0')}-25`, datum_real: null, status: 'U_TOKU', dokaz: '', napomena: '' },
-        { id: 't3', tranzicija: 'PRED_SKOSKA_I_RAZRED', godina, naziv: 'Posjeta učionici prvog razreda', datum_plan: `${godina}-${String(mjesec).padStart(2,'0')}-18`, datum_real: null, status: 'PLANIRANO', dokaz: '', napomena: '' }
-      ],
-      preporuke: [
-        { id: 'pr1', ustanova: 'IDSS', oblast: 'Organizacija razreda', izvor_fakat: 'Opažanje nastave 08.; tri učenika bez radnih materijala na početku časa', opis_potrebe: 'Uspostaviti početnu rutinu časa', prioritet: 'SREDNJI', mjera: 'Dogovor s nastavnikom o početnoj rutini + opažanje provjere', odgovorna: 'Amina Habul + nastavnik', rok: `${godina}-${String(mjesec).padStart(2,'0')}-28`, status: 'U_TOKU', dokaz: '', razlog_statusa: '', datum_zatvaranja: null },
-        { id: 'pr2', ustanova: 'ZAJEDNICKO', oblast: 'Harmonizacija', izvor_fakat: 'Različiti obrasci dokumentovanja opažanja u IDSS i IMH', opis_potrebe: 'Jedinstven minimalni standard zapisa opažanja', prioritet: 'VISOK', mjera: 'Izraditi zajednički minimalni standard (plan harmonizacije, do 60. dana)', odgovorna: 'Amina Habul', rok: null, status: 'CEKA_ODLUKU', dokaz: '', razlog_statusa: 'Potrebno odobrenje uprave za standard', datum_zatvaranja: null }
-      ],
-      rizici: [
-        { id: 'ri1', ustanova: 'IDSS', kategorija: 'PRIORITETNO', opis: 'Vršnjački sukob u razredu VI — uočeno tokom opažanja', datum_uocen: `${godina}-${String(mjesec).padStart(2,'0')}-08`, status: 'U_POSTUPANJU', odgovorna: 'Amina Habul', sljedeci_korak: 'Razgovori i preventivna aktivnost', rok: `${godina}-${String(mjesec).padStart(2,'0')}-20`, protokol_ref: 'Postupak prevencije nasilja' },
-        { id: 'ri2', ustanova: 'IMH', kategorija: 'RUTINSKO', opis: 'Dijete s težom adaptacijom — individualna podrška', datum_uocen: `${godina}-${String(mjesec).padStart(2,'0')}-05`, status: 'U_POSTUPANJU', odgovorna: 'Odgajateljice + Amina Habul', sljedeci_korak: 'Individualni plan podrške', rok: null, protokol_ref: '' }
-      ],
-      pregledi: [],
-      neradni_dani: [],
-      izvjestaji: {}
-    };
   }
 
   return {
     ULOGE, USTANOVE, USTANOVAX, STATUS_IZV, STATUS_PREP, KATEGORIJA_RIZIKA, OSOBE, TRANZICIJE,
     VRSTE_AKTIVNOSTI, MJESECI, SEKCIJE, HARMONIZACIJA_POLJA, HARMONIZACIJA_NAZIVI,
     noviDatum, iso, danOdmora, jeNeradni, prviRadni, rokPodnosenja, danaDo, prikazDatum,
-    statusProcenta, znakTekst, nedostajuObavezna, demoPodaci
+    statusProcenta, znakTekst, nedostajuObavezna
   };
 })();
 
 /* =====================================================================
    API — jedini sloj koji komunicira sa serverom.
-   * SupabaseApi: Auth REST (/auth/v1) + PostgREST RPC (/rest/v1/rpc/idss_pv_*).
+   * Supabase: Auth REST (/auth/v1) + PostgREST RPC (/rest/v1/rpc/idss_pv_*).
      Ishod operacije je UVIJEK u tijelu odgovora ({ok, kod, poruka}), ne u HTTP statusu.
-   * DemoApi: lokalna simulacija sa SINTETIČKIM podacima (bez mreže), jasno označena.
+   * Postavke veze dolaze isključivo iz ugrađene konfiguracije (window.IDSS_CONFIG, build.py).
    Sve odluke o ulozi i pravima donosi server; klijent ih samo prikazuje.
+   Revizija 05.12.2026. (PV-04, PV-05): sesija kao u aplikacijama Pedagog i Psiholog
+   (prekid mreže pri osvježavanju prijave ne odjavljuje korisnika; bez sesije nema poziva
+   s javnim ključem); uklonjeni demo režim i lokalna postavka veze.
    ===================================================================== */
 const Api = (() => {
   'use strict';
   const MREZA = { ok: false, kod: 'MREZA', poruka: 'Nema veze sa serverom. Provjerite internet i pokušajte ponovo.', mreza: true };
   const ISTEKLO = { ok: false, kod: 'SESIJA_ISTEKLA', poruka: 'Sesija je istekla. Prijavite se ponovo.' };
-  let nacin = 'supabase';           // 'supabase' | 'demo'
+  const KLJUC_SESIJE = 'pv_sesija';
   let cfg = { url: '', kljuc: '' };
-  try { const c = JSON.parse(localStorage.getItem('pv_cfg') || 'null'); if (c) cfg = { url: String(c.url || '').replace(/\/+$/, ''), kljuc: c.kljuc || '' }; } catch (e) {}
   try { if (window.IDSS_CONFIG) { postavi(window.IDSS_CONFIG); } } catch (e) {}
   let sesija = null;                // { access, refresh, istice }
   const SS = (() => { try { return window.sessionStorage; } catch (e) { return null; } })();
-  const ssGet = k => { try { return SS && SS.getItem(k); } catch (e) { return null; } };
   const ssSet = (k, v) => { try { SS && (v === null ? SS.removeItem(k) : SS.setItem(k, v)); } catch (e) { /* privatni prozor */ } };
 
   function postavi(c) { cfg = { url: String(c.url || '').replace(/\/+$/, ''), kljuc: c.kljuc || '' }; }
   const konfigurisano = () => /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(cfg.url) && cfg.kljuc.length > 20;
-  const aktivniNacin = () => nacin;
 
   async function http(putanja, opcije, bezAuth) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
@@ -893,23 +851,36 @@ const Api = (() => {
       return { status: r.status, tijelo };
     } catch (e) { return null; } finally { clearTimeout(t); }
   }
+  /* true = obnovljeno; false = server odbija (prijava je stvarno istekla); null = nema mreže */
   async function obnoviToken() {
     if (!sesija || !sesija.refresh) return false;
     const r = await http('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: sesija.refresh }) }, true);
-    if (r && r.status === 200 && r.tijelo && r.tijelo.access_token) { spremiSesiju(r.tijelo); return true; }
+    if (!r) return null;   // nema mreže: sesiju ne brisati, osvježavanje se ponavlja pri sljedećem pozivu
+    if (r.status === 200 && r.tijelo && r.tijelo.access_token) { spremiSesiju(r.tijelo); return true; }
     return false;
   }
   function spremiSesiju(t) {
     sesija = { access: t.access_token, refresh: t.refresh_token, istice: Date.now() + (t.expires_in || 3600) * 1000 };
-    ssSet('pv_sesija', JSON.stringify(sesija));
+    ssSet(KLJUC_SESIJE, JSON.stringify(sesija));
   }
+  function obrisiSesiju() { sesija = null; ssSet(KLJUC_SESIJE, null); }
+
   async function rpc(ime, args, drugiPut) {
-    if (sesija && sesija.istice - Date.now() < 30000 && !drugiPut) { if (!(await obnoviToken())) { sesija = null; ssSet('pv_sesija', null); return ISTEKLO; } }
+    if (!sesija) return ISTEKLO;   // bez sesije se poziv ne šalje s javnim ključem
+    if (sesija.istice - Date.now() < 30000 && !drugiPut) {
+      const o = await obnoviToken();
+      if (o === null) return MREZA;
+      if (!o) { obrisiSesiju(); return ISTEKLO; }
+    }
     const r = await http('/rest/v1/rpc/' + ime, { method: 'POST', body: JSON.stringify(args || {}) });
     if (!r) return MREZA;
     if (r.status === 401 || (r.tijelo && (r.tijelo.code === 'PGRST301' || /JWT/i.test(r.tijelo.message || '')))) {
-      if (!drugiPut && await obnoviToken()) return rpc(ime, args, true);
-      sesija = null; ssSet('pv_sesija', null); return ISTEKLO;
+      if (!drugiPut) {
+        const o = await obnoviToken();
+        if (o) return rpc(ime, args, true);
+        if (o === null) return MREZA;
+      }
+      obrisiSesiju(); return ISTEKLO;
     }
     if (r.status === 404 || (r.tijelo && r.tijelo.code === 'PGRST202'))
       return { ok: false, kod: 'NIJE_POSTAVLJENO', poruka: 'Baza nije pripremljena: pokrenite SQL datoteke iz mape „supabase“ u Supabase SQL Editoru.' };
@@ -920,12 +891,10 @@ const Api = (() => {
     return r.tijelo;
   }
 
-  /* ---------- Supabase režim ---------- */
-  const Supa = {
-    postavi(c) { postavi(c); },
+  return {
     konfigurisano,
     async prijava(email, lozinka) {
-      if (!konfigurisano()) return { ok: false, kod: 'KONFIG', poruka: 'Unesite ispravnu adresu Supabase projekta i javni (anon) ključ.' };
+      if (!konfigurisano()) return { ok: false, kod: 'KONFIG', poruka: 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).' };
       const r = await http('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password: lozinka }) }, true);
       if (!r) return MREZA;
       if (r.status === 400 && r.tijelo && /invalid/i.test(r.tijelo.error_description || r.tijelo.msg || ''))
@@ -946,202 +915,7 @@ const Api = (() => {
     async registar(tabela, g, m) { return rpc('idss_pv_registar', { p_tabela: tabela, p_godina: g ?? null, p_mjesec: m ?? null }); },
     async registarUpis(tabela, podatak) { return rpc('idss_pv_registar_upis', { p_tabela: tabela, p_podatak: podatak }); },
     async registarBrisi(tabela, id, razlog) { return rpc('idss_pv_registar_brisi', { p_tabela: tabela, p_id: id, p_razlog: razlog }); },
-    odjava() { sesija = null; ssSet('pv_sesija', null); }
-  };
-
-  /* ---------- Demo režim (sintetički podaci u pregledniku) ---------- */
-  const LS = 'pv_demo_baza';
-  function baza() {
-    let b = null;
-    try { b = JSON.parse(localStorage.getItem(LS)); } catch (e) { b = null; }
-    if (!b) { b = L.demoPodaci(); localStorage.setItem(LS, JSON.stringify(b)); }
-    return b;
-  }
-  function sacuvaj(b) { localStorage.setItem(LS, JSON.stringify(b)); }
-  function ugovaraj(ok, kod, poruka, extra) { return Object.assign({ ok, kod, poruka }, extra || {}); }
-  function sada() { return new Date().toISOString(); }
-  function zahtjevId() { return (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'z-' + Date.now(); }
-  function sadrzajIzvjestaja(g, m) {
-    const b = baza();
-    if (!b.izvjestaji[g]) b.izvjestaji[g] = {};
-    if (!b.izvjestaji[g][m]) b.izvjestaji[g][m] = { status: 'nacrt', revizija: 1, ciklus: 0, sadrzaj: {}, posljednji_zahtjev: null, snimci: [] };
-    return b.izvjestaji[g][m];
-  }
-
-  const Demo = {
-    uloga: 'lider',
-    postavi() {},
-    konfigurisano() { return true; },
-    async prijava(email) {
-      this.uloga = /direktor/i.test(email || '') ? 'direktor' : 'lider';
-      return this.profil();
-    },
-    async profil() {
-      return ugovaraj(true, 'U_REDU', '', {
-        profil: { ime: this.uloga === 'direktor' ? 'Direktor (demo)' : 'Amina Habul (demo)', uloga: this.uloga, datum_pocetka: L.iso(new Date(new Date().getFullYear(), 0, 15)) },
-        postavke: { rok_dan_sljedeceg_mjeseca: '5', rok_dopune_radnih_dana: '3', prag_zeleno: '80', prag_zuto: '50' },
-        kpi_definicije: Object.values(baza().kpi_rezultati).reduce((acc, k) => { acc[k.kod + '|' + k.ustanova] = { kod: k.kod, ustanova: k.ustanova, cilj: k.kod === 'MENTORSKE_SESIJE' ? '≥ 4 mjesečno' : (k.stvarno !== null && k.kod.indexOf('KONSULTACIJE') < 0 ? '≥ 80 %' : '≥ 4 mjesečno'), naziv: k.kod }; return acc; }, {})
-      });
-    },
-    async pocetna(g, m) {
-      const b = baza(); const izv = b.izvjestaji[g] && b.izvjestaji[g][m];
-      return ugovaraj(true, 'U_REDU', '', { podaci: {
-        izvjestaj: izv ? { status: izv.status, rok_podnosenja: L.rokPodnosenja(g, m, 5, b.neradni_dani), na_vrijeme: izv.na_vrijeme, ciklus: izv.ciklus, revizija: izv.revizija, direktor_napomena: izv.direktor_napomena } : null,
-        aktivnosti: {
-          IDSS_plan: b.aktivnosti.filter(a => a.ustanova === 'IDSS' && a.planirano).length,
-          IDSS_real: b.aktivnosti.filter(a => a.ustanova === 'IDSS' && !a.planirano).length,
-          IMH_plan: b.aktivnosti.filter(a => a.ustanova === 'IMH' && a.planirano).length,
-          IMH_real: b.aktivnosti.filter(a => a.ustanova === 'IMH' && !a.planirano).length,
-          ZAJEDNICKO_real: b.aktivnosti.filter(a => a.ustanova === 'ZAJEDNICKO' && !a.planirano).length
-        },
-        kpi: this.obracun(g, m),
-        preporuke: {
-          otvorene: b.preporuke.filter(p => ['OTVORENA','U_TOKU','BLOKIRANA'].includes(p.status)).length,
-          ceka_odluku: b.preporuke.filter(p => p.status === 'CEKA_ODLUKU').length,
-          istekao_rok: b.preporuke.filter(p => p.rok && p.rok < L.iso(new Date()) && !['PROVJERENA_ZATVORENA','OTKAZANA_UZ_RAZLOG'].includes(p.status)).length
-        },
-        rizici: {
-          hitno: b.rizici.filter(r => r.kategorija === 'HITNO' && !['RJESEN','ZATVOREN_UZ_RAZLOG'].includes(r.status)).length,
-          zastita: b.rizici.filter(r => r.kategorija === 'ZASTITA_DJETETA' && !['RJESEN','ZATVOREN_UZ_RAZLOG'].includes(r.status)).length,
-          prioritetno: b.rizici.filter(r => r.kategorija === 'PRIORITETNO' && !['RJESEN','ZATVOREN_UZ_RAZLOG'].includes(r.status)).length
-        },
-        rok_podnosenja: L.rokPodnosenja(g, m, 5, b.neradni_dani),
-        pregledi: b.pregledi,
-        datum_pocetka: null
-      } });
-    },
-    async izvjestaj(g, m) {
-      const b = baza(); const izv = sadrzajIzvjestaja(g, m);
-      return ugovaraj(true, 'U_REDU', '', {
-        izvjestaj: { status: izv.status, revizija: izv.revizija, ciklus: izv.ciklus, sadrzaj: izv.sadrzaj, posljednji_zahtjev: izv.posljednji_zahtjev, podnesen_u: izv.podnesen_u, vracen_u: izv.vracen_u, odobren_u: izv.odobren_u, direktor_napomena: izv.direktor_napomena, rok_podnosenja: L.rokPodnosenja(g, m, 5, b.neradni_dani), rok_dopune: izv.rok_dopune },
-        snimci: izv.snimci || [],
-        aktivnosti: b.aktivnosti.filter(a => a.godina === g && a.mjesec === m),
-        kpi: b.kpi_rezultati.filter(k => k.godina === g && k.mjesec === m)
-      });
-    },
-    async spremiNacrt(g, m, sadrzaj, revizija, zahtjev) {
-      const izv = sadrzajIzvjestaja(g, m);
-      if (!['nacrt','vracen'].includes(izv.status)) return ugovaraj(false, 'ZAKLJUCANO', 'Izvještaj je predat i ne može se tiho mijenjati.');
-      if (revizija !== izv.revizija) return ugovaraj(false, 'ZASTARJELO', 'Nacrt je istovremeno izmijenjen. Osvježite stranicu.');
-      if (zahtjev && zahtjev === izv.posljednji_zahtjev) return ugovaraj(true, 'VEC_SAUVANO', 'Zahtjev je već obrađen.', { revizija: izv.revizija });
-      izv.sadrzaj = sadrzaj; izv.revizija++; izv.posljednji_zahtjev = zahtjev;
-      sacuvaj(baza());
-      return ugovaraj(true, 'U_REDU', 'Nacrt je sačuvan.', { revizija: izv.revizija });
-    },
-    async podnesi(g, m, revizija, zahtjev) {
-      const b = baza(); const izv = sadrzajIzvjestaja(g, m);
-      if (!['nacrt','vracen'].includes(izv.status)) return ugovaraj(false, 'STATUS', 'Izvještaj nije u stanju za podnošenje.');
-      if (revizija !== izv.revizija) return ugovaraj(false, 'ZASTARJELO', 'Sadržaj je promijenjen. Sačuvajte nacrt pa pokušajte ponovo.');
-      const f = L.nedostajuObavezna(izv.sadrzaj);
-      if (f.length) return ugovaraj(false, 'VALIDACIJA', 'Obavezna polja nisu popunjena.', { polja: f });
-      izv.snimci.push({ ciklus: izv.ciklus + 1, snimljeno_u: sada(), sadrzaj: JSON.parse(JSON.stringify(izv.sadrzaj)) });
-      izv.status = 'podnesen'; izv.ciklus++; izv.podnesen_u = sada();
-      izv.na_vrijeme = (new Date() <= L.noviDatum(L.rokPodnosenja(g, m, 5, b.neradni_dani)));
-      izv.posljednji_zahtjev = zahtjev;
-      sacuvaj(baza());
-      return ugovaraj(true, 'U_REDU', 'Izvještaj je podnesen.', { ciklus: izv.ciklus, na_vrijeme: izv.na_vrijeme });
-    },
-    async vrati(g, m, napomena) {
-      const izv = sadrzajIzvjestaja(g, m);
-      if (izv.status !== 'podnesen') return ugovaraj(false, 'STATUS', 'Samo podnesen izvještaj se može vratiti.');
-      if (!napomena || napomena.trim().length < 3) return ugovaraj(false, 'PARAMETAR', 'Napomena o vraćanju je obavezna.');
-      izv.status = 'vracen'; izv.vracen_u = sada(); izv.direktor_napomena = napomena.trim();
-      izv.rok_dopune = L.iso(L.prviRadni(new Date(), baza().neradni_dani)); /* prikaz: 3 radna dana računa server u produkciji */
-      sacuvaj(baza());
-      return ugovaraj(true, 'U_REDU', 'Izvještaj je vraćen na doradu.', { rok_dopune: izv.rok_dopune });
-    },
-    async odobri(g, m, ocjena) {
-      const izv = sadrzajIzvjestaja(g, m);
-      if (izv.status !== 'podnesen') return ugovaraj(false, 'STATUS', 'Samo podnesen izvještaj se može odobriti.');
-      izv.status = 'odobren'; izv.odobren_u = sada(); izv.direktor_ocjena = ocjena ?? null;
-      sacuvaj(baza());
-      return ugovaraj(true, 'U_REDU', 'Izvještaj je odobren.');
-    },
-    async zakljucaj(g, m) {
-      const izv = sadrzajIzvjestaja(g, m);
-      if (izv.status !== 'odobren') return ugovaraj(false, 'STATUS', 'Samo odobren izvještaj se može zaključati.');
-      izv.status = 'zakljucan';
-      sacuvaj(baza());
-      return ugovaraj(true, 'U_REDU', 'Period je zaključan.');
-    },
-    async registar(tabela, g, m) {
-      const b = baza(); const dozvoljene = ['aktivnosti','kpi_rezultati','mentorske_sesije','radionice','potencijali','tranzicije_koraci','preporuke','rizici','pregledi'];
-      if (!dozvoljene.includes(tabela)) return ugovaraj(false, 'TABELA', 'Nepoznata tabela.');
-      let podaci = b[tabela] || [];
-      if (['aktivnosti','kpi_rezultati'].includes(tabela) && g) podaci = podaci.filter(x => x.godina === g && x.mjesec === m);
-      return ugovaraj(true, '', '', { podaci });
-    },
-    async registarUpis(tabela, podatak) {
-      const b = baza(); const dozvoljene = ['aktivnosti','kpi_rezultati','mentorske_sesije','radionice','potencijali','tranzicije_koraci','preporuke','rizici','pregledi'];
-      if (!dozvoljene.includes(tabela)) return ugovaraj(false, 'TABELA', 'Nepoznata tabela.');
-      const popis = b[tabela]; const id = podatak.id;
-      const postojeci = id ? popis.find(x => x.id === id) : null;
-      if (id && !postojeci) return ugovaraj(false, 'NE_POSTOJI', 'Zapis ne postoji.');
-      const novi = Object.assign({}, postojeci || {}, podatak);
-      if (!novi.id) { novi.id = zahtjevId(); popis.push(novi); }
-      Object.assign(postojeci || novi, novi);
-      sacuvaj(baza());
-      return ugovaraj(true, 'U_REDU', 'Zapis je sačuvan.', { id: novi.id });
-    },
-    async registarBrisi(tabela, id, razlog) {
-      if (!razlog || razlog.trim().length < 3) return ugovaraj(false, 'PARAMETAR', 'Razlog brisanja je obavezan.');
-      const b = baza(); const i = (b[tabela] || []).findIndex(x => x.id === id);
-      if (i < 0) return ugovaraj(false, 'NE_POSTOJI', 'Zapis ne postoji.');
-      b[tabela].splice(i, 1); sacuvaj(baza());
-      return ugovaraj(true, 'U_REDU', 'Zapis je obrisan (evidentirano u revizorskom tragu).');
-    },
-    obracun(g, m) {
-      const b = baza(); const rez = b.kpi_rezultati.filter(k => k.godina === g && k.mjesec === m);
-      let brojnik = 0, nazivnik = 0, kritican = false;
-      const stavke = rez.map(k => {
-        let procent = null, naz = null;
-        if (k.znak === 'OK' && k.stvarno !== null) {
-          if (['PREPORUKE_STATUS','RODITELJSKE_KONSULTACIJE','IZVJESTAJ_NA_VRIJEME'].includes(k.kod)) { procent = Math.min(100, Number(k.stvarno)); naz = 100; }
-          else { const cilj = { OPAZANJE: 4, KONSULTACIJE: 4, MENTORSKE_SESIJE: 4, OPAZANJA_RADA_PEDAGOGA: 2, PREVENTIVNE: k.ustanova === 'IMH' ? 2 : 1, RADIONICA_STRUCNO: 1 }[k.kod] || 4; procent = Math.min(100, Number(k.stvarno) / cilj * 100); naz = cilj; }
-        }
-        if (k.kritican_propust) kritican = true;
-        if (procent !== null) { brojnik += procent; nazivnik += naz; }
-        return { kod: k.kod, ustanova: k.ustanova, stvarno: k.stvarno, znak: k.znak, procent, nazivnik: naz, kritican_propust: k.kritican_propust, cilj: '' };
-      });
-      return { stavke, ukupno: nazivnik ? Math.round(brojnik / nazivnik * 100) : null, kritican_propust: kritican, prag_zeleno: 80, prag_zuto: 50 };
-    },
-    odjava() { this.uloga = 'lider'; }
-  };
-
-  let aktivan = Supa;
-  function koristi(n) {
-    nacin = n;
-    aktivan = n === 'demo' ? Demo : Supa;
-    if (n === 'demo') Demo.uloga = 'lider';
-  }
-  function delegat() {
-    const p = new Proxy({}, { get: (t, prop) => (...a) => aktivan[prop](...a) });
-    return p;
-  }
-
-  return {
-    Supa, Demo,
-    koristi, aktivniNacin,
-    postavi: c => { postavi(c); },
-    konfigurisano,
-    jeDemo: () => nacin === 'demo',
-    /* delegacijski pozivi prema aktivnom režimu */
-    async prijava(email, lozinka) { return aktivan.prijava(email, lozinka); },
-    async profil() { return aktivan.profil(); },
-    async pocetna(g, m) { return aktivan.pocetna(g, m); },
-    async izvjestaj(g, m) { return aktivan.izvjestaj(g, m); },
-    async spremiNacrt(g, m, s, r, z) { return aktivan.spremiNacrt(g, m, s, r, z); },
-    async podnesi(g, m, r, z) { return aktivan.podnesi(g, m, r, z); },
-    async vrati(g, m, n) { return aktivan.vrati(g, m, n); },
-    async odobri(g, m, o) { return aktivan.odobri(g, m, o); },
-    async zakljucaj(g, m) { return aktivan.zakljucaj(g, m); },
-    async registar(t, g, m) { return aktivan.registar(t, g, m); },
-    async registarUpis(t, p) { return aktivan.registarUpis(t, p); },
-    async registarBrisi(t, id, r) { return aktivan.registarBrisi(t, id, r); },
-    async obracun(g, m) { return aktivan.obracun ? aktivan.obracun(g, m) : null; },
-    odjava() { aktivan.odjava(); },
-    ulogaDemo: () => Demo.uloga,
-    postaviDemoUlogu: u => { Demo.uloga = u; }
+    odjava() { obrisiSesiju(); }
   };
 })();
 
@@ -1198,11 +972,6 @@ const UI = (() => {
       const email = document.getElementById('prijava-email').value.trim();
       const lozinka = document.getElementById('prijava-lozinka').value;
       if (!email || !lozinka) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Unesite e-poštu i lozinku.'); return; }
-      if (Api.jeDemo()) {
-        Api.postaviDemoUlogu(/direktor/i.test(email) ? 'direktor' : 'lider');
-        Api.Demo.prijava(email).then(r => { if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); } });
-        return;
-      }
       if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); return; }
       const r = await Api.prijava(email, lozinka);
       if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); }
@@ -1237,27 +1006,27 @@ const UI = (() => {
     stanje.postavke = profilOdgovor.postavke || {};
     stanje.kpiDef = profilOdgovor.kpi_definicije || [];
     trenutniPeriod();
-    idi('pocetna');
+    idi(stanje.profil.uloga === 'admin' ? 'admin' : 'pocetna');   // D2: admin ima samo tehničke postavke
   }
 
   /* ---------- OKVIR + NAVIGACIJA ---------- */
   const NAVIGACIJA = [
-    { kod: 'pocetna', t: 'Početna', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'izvjestaj', t: 'Mjesečni izvještaj', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'idss', t: 'IDSS', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'imh', t: 'IMH', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'harmonizacija', t: 'Ukupni status i harmonizacija', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'mentorstvo', t: 'Mentorstvo', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'radionice', t: 'Radionice i razvoj', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'potencijali', t: 'Razvoj potencijala', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'tranzicije', t: 'Tranzicije', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'preporuke', t: 'Preporuke i mjere', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'rizici', t: 'Rizici', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'kalendar', t: 'Kalendar', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'arhiva', t: 'Arhiva izvještaja', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'pregledi', t: 'Pregledi 30/90/180', uloge: ['lider', 'direktor', 'admin'] },
+    { kod: 'pocetna', t: 'Početna', uloge: ['lider', 'direktor'] },
+    { kod: 'izvjestaj', t: 'Mjesečni izvještaj', uloge: ['lider', 'direktor'] },
+    { kod: 'idss', t: 'IDSS', uloge: ['lider', 'direktor'] },
+    { kod: 'imh', t: 'IMH', uloge: ['lider', 'direktor'] },
+    { kod: 'harmonizacija', t: 'Ukupni status i harmonizacija', uloge: ['lider', 'direktor'] },
+    { kod: 'mentorstvo', t: 'Mentorstvo', uloge: ['lider', 'direktor'] },
+    { kod: 'radionice', t: 'Radionice i razvoj', uloge: ['lider', 'direktor'] },
+    { kod: 'potencijali', t: 'Razvoj potencijala', uloge: ['lider', 'direktor'] },
+    { kod: 'tranzicije', t: 'Tranzicije', uloge: ['lider', 'direktor'] },
+    { kod: 'preporuke', t: 'Preporuke i mjere', uloge: ['lider', 'direktor'] },
+    { kod: 'rizici', t: 'Rizici', uloge: ['lider', 'direktor'] },
+    { kod: 'kalendar', t: 'Kalendar', uloge: ['lider', 'direktor'] },
+    { kod: 'arhiva', t: 'Arhiva izvještaja', uloge: ['lider', 'direktor'] },
+    { kod: 'pregledi', t: 'Pregledi 30/90/180', uloge: ['lider', 'direktor'] },
     { kod: 'admin', t: 'Administracija', uloge: ['admin', 'lider'] }
-  ];
+  ];   // D2 (05.12.2026.): admin vidi samo administraciju (tehničke postavke), ne izvještaje ni registre
   function okvir() {
     const nav = el('nav', { klasa: 'nav', 'aria-label': 'Glavna navigacija' },
       el('div', { klasa: 'nav-u' },
@@ -1280,6 +1049,8 @@ const UI = (() => {
     );
   }
   function idi(kabinet) {
+    // ekran koji uloga ne smije vidjeti (npr. admin, odluka D2) vodi na zadani ekran uloge
+    if (!NAVIGACIJA.some(n => n.kod === kabinet && n.uloge.includes(stanje.profil.uloga))) kabinet = stanje.profil.uloga === 'admin' ? 'admin' : 'pocetna';
     stanje.kabinet = kabinet;
     okvir();
     const glavni = document.getElementById('glavni');
@@ -1287,7 +1058,9 @@ const UI = (() => {
       harmonizacija: Moduli.ekranHarmonizacija, mentorstvo: Moduli.ekranMentorstvo, radionice: Moduli.ekranRadionice,
       potencijali: Moduli.ekranPotencijali, tranzicije: Moduli.ekranTranzicije, preporuke: Moduli.ekranPreporuke,
       rizici: Moduli.ekranRizici, kalendar: ekranKalendar, arhiva: ekranArhiva, pregledi: Moduli.ekranPregledi, admin: ekranAdmin };
-    Promise.resolve(ekrani[kabinet](glavni)).catch(g => { glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
+    Promise.resolve(ekrani[kabinet](glavni)).catch(g => {
+      if (g && g.kod === 'SESIJA_ISTEKLA') { Api.odjava(); ekranPrijava(g.poruka); return; }
+      glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
   }
 
   /* ---------- POČETNA ---------- */
@@ -1297,9 +1070,9 @@ const UI = (() => {
     if (!r.ok) throw r;
     const d = r.podaci;
     const statusIzv = d.izvjestaj ? L.STATUS_IZV[d.izvjestaj.status] : null;
-    const dana = danaDo(d.rok_podnosenja);
+    const dana = L.danaDo(d.rok_podnosenja);   // revizija 05.12.2026. (PV-09): ranije ReferenceError, početna se nije prikazivala
     const kpi = d.kpi || { stavke: [], ukupno: null, kritican_propust: false, prag_zeleno: 80, prag_zuto: 50 };
-    const sp = statusProcenta(kpi.ukupno, kpi.prag_zeleno, kpi.prag_zuto);
+    const sp = L.statusProcenta(kpi.ukupno, kpi.prag_zeleno, kpi.prag_zuto);
 
     const kpiKartice = el('div', { klasa: 'mreza dva' },
       el('div', { klasa: 'kpi-kartica' },
@@ -1391,7 +1164,6 @@ const UI = (() => {
     const rok = L.rokPodnosenja(g, m, stanje.postavke.rok_dan_sljedeceg_mjeseca || 5, neradni);
     const dani = [];
     for (let i = 0; i < 42; i++) { const d = new Date(pocetak); d.setDate(pocetak.getDate() + i); dani.push(d); }
-    function poDatumu(datum) { return L.iso(noviDatum(datum)) === L.iso(noviDatum(datum)); }
     const celije = dani.map(d => {
       const di = L.iso(d);
       const uMjesecu = d.getMonth() === m - 1;
@@ -1497,7 +1269,7 @@ const UI = (() => {
     kpiRez = r.kpi || [];
     aktivnosti = r.aktivnosti || [];
     if (!izv.sadrzaj) izv.sadrzaj = {};
-    if (!izv.sadrzaj.E) izv.sadrzaj.E = (izv.sadrzaj.E === null ? [] : izv.sadrzaj.E);
+    if (!Array.isArray(izv.sadrzaj.E)) izv.sadrzaj.E = [];   // revizija 05.12.2026. (PV-09): ranije se dodani analitički redovi nisu čuvali
     okvirPoruka = E('div');
 
     glavni.replaceChildren(
@@ -1510,14 +1282,14 @@ const UI = (() => {
       akcije(),
       vracenBlok(),
       direktorBlok(),
-      ...L.SEKCIJE.map(sekcija(sekcijaBlok)),
+      ...L.SEKCIJE.map(sek => sekcija(sek)()),   // revizija 05.12.2026. (PV-09): ranije ReferenceError (sekcijaBlok)
       harmonizacijaBlok(),
       kpiBlok(),
       snimciBlok()
     );
   }
 
-  function mozeUredjivati() { return izv.status === 'nacrt' || izv.status === 'vracen'; }
+  function mozeUredjivati() { return (izv.status === 'nacrt' || izv.status === 'vracen') && UI.stanje.profil.uloga === 'lider'; }
   function jeDirektor() { return UI.stanje.profil.uloga === 'direktor'; }
 
   function osnovniPodaci() {
@@ -1545,7 +1317,7 @@ const UI = (() => {
       dugmad.push(E('button', { klasa: 'dugme crveno', tekst: 'Vrati na doradu', onclick: vrati }));
       dugmad.push(E('button', { klasa: 'dugme', tekst: 'Odobri', onclick: () => odobri() }));
     }
-    if ((jeDirektor() || UI.stanje.profil.uloga === 'admin') && izv.status === 'odobren') {
+    if (jeDirektor() && izv.status === 'odobren') {
       dugmad.push(E('button', { klasa: 'dugme zuto', tekst: 'Zaključaj period', onclick: zakljucaj }));
     }
     dugmad.push(E('button', { klasa: 'dugme sporedno', tekst: 'Štampa / PDF', onclick: () => window.print() }));
@@ -1702,28 +1474,29 @@ const UI = (() => {
     const f = L.nedostajuObavezna(izv.sadrzaj);
     if (f.length) { porukaUI('greska', 'Obavezna polja: ' + f.join('; ')); return; }
     const r = await Api.podnesi(UI.stanje.godina, UI.stanje.mjesec, izv.revizija, zahtjev());
-    if (r.ok) { porukaUI('uspjeh', r.poruka + (r.na_vrijeme === false ? ' — POSLIJE roka.' : '')); osvjezi(); }
+    if (r.ok) osvjezi('uspjeh', r.poruka + (r.na_vrijeme === false ? ' — POSLIJE roka.' : ''));
     else if (r.kod === 'VALIDACIJA' && r.polja) porukaUI('greska', r.poruka + ' (' + r.polja.join('; ') + ')');
     else porukaUI('greska', r.poruka);
   }
   async function vrati() {
     const napomena = (document.getElementById('dir-napomena') || {}).value || '';
     const r = await Api.vrati(UI.stanje.godina, UI.stanje.mjesec, napomena);
-    if (r.ok) { porukaUI('uspjeh', r.poruka); osvjezi(); } else porukaUI('greska', r.poruka);
+    if (r.ok) osvjezi('uspjeh', r.poruka); else porukaUI('greska', r.poruka);
   }
   async function odobri() {
     const ocjenaRaw = (document.getElementById('dir-ocjena') || {}).value;
     const ocjena = ocjenaRaw ? Number(ocjenaRaw) : null;
     const r = await Api.odobri(UI.stanje.godina, UI.stanje.mjesec, ocjena);
-    if (r.ok) { porukaUI('uspjeh', r.poruka); osvjezi(); } else porukaUI('greska', r.poruka);
+    if (r.ok) osvjezi('uspjeh', r.poruka); else porukaUI('greska', r.poruka);
   }
   async function zakljucaj() {
     if (!confirm('Zaključati period? Zaključani period se ne mijenja bez ovlaštenog postupka.')) return;
     const r = await Api.zakljucaj(UI.stanje.godina, UI.stanje.mjesec);
-    if (r.ok) { porukaUI('uspjeh', r.poruka); osvjezi(); } else porukaUI('greska', r.poruka);
+    if (r.ok) osvjezi('uspjeh', r.poruka); else porukaUI('greska', r.poruka);
   }
   function porukaUI(tip, tekst) { UI.poruka(okvirPoruka, tip, tekst); }
-  async function osvjezi() { const glavni = document.getElementById('glavni'); await ekranIzvjestaj(glavni); }
+  /* revizija 05.12.2026.: poruka o uspjehu se prikazuje NAKON ponovnog iscrtavanja (ranije je odmah nestajala) */
+  async function osvjezi(tip, tekst) { const glavni = document.getElementById('glavni'); await ekranIzvjestaj(glavni); if (tekst) porukaUI(tip, tekst); }
 
   UI.ekranIzvjestaj = ekranIzvjestaj;
 })();
@@ -1837,7 +1610,7 @@ const Moduli = (() => {
         uvod ? E('p', { klasa: 'podnaslov', tekst: uvod }) : null,
         upozorenje ? E('div', { klasa: 'upozorenje zuto', tekst: upozorenje }) : null,
         porukaOkvir, formaOkvir,
-        E('div', { klasa: 'panel' }, tabelaEl),
+        E('div', { klasa: 'panel' }, tabelaIz(podaci)),   // revizija 05.12.2026. (PV-09): ranije ReferenceError (tabelaEl)
         mozeUnos() ? E('div', { klasa: 'dugmad' }, E('button', { klasa: 'dugme', tekst: 'Dodaj zapis', onclick: () => forma(null) })) : null
       );
     };

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 10_tok.sql — workflow / calendar assertions for the "lider" schema.
 -- Run as database owner (Supabase SQL editor or psql) AFTER applying
--- supabase/ALL_001-003.sql. Read-only except a rolled-back transaction.
+-- supabase/ALL_001-005.sql (test baza: tests/00_okvir.sql). Read-only except a rolled-back transaction.
 -- =====================================================================
 
 -- ---------- assert helper ----------

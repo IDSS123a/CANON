@@ -107,7 +107,7 @@ const Moduli = (() => {
         uvod ? E('p', { klasa: 'podnaslov', tekst: uvod }) : null,
         upozorenje ? E('div', { klasa: 'upozorenje zuto', tekst: upozorenje }) : null,
         porukaOkvir, formaOkvir,
-        E('div', { klasa: 'panel' }, tabelaEl),
+        E('div', { klasa: 'panel' }, tabelaIz(podaci)),   // revizija 05.12.2026. (PV-09): ranije ReferenceError (tabelaEl)
         mozeUnos() ? E('div', { klasa: 'dugmad' }, E('button', { klasa: 'dugme', tekst: 'Dodaj zapis', onclick: () => forma(null) })) : null
       );
     };
