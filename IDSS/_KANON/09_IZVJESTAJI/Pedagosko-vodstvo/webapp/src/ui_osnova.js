@@ -51,11 +51,6 @@ const UI = (() => {
       const email = document.getElementById('prijava-email').value.trim();
       const lozinka = document.getElementById('prijava-lozinka').value;
       if (!email || !lozinka) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Unesite e-poštu i lozinku.'); return; }
-      if (Api.jeDemo()) {
-        Api.postaviDemoUlogu(/direktor/i.test(email) ? 'direktor' : 'lider');
-        Api.Demo.prijava(email).then(r => { if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); } });
-        return;
-      }
       if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); return; }
       const r = await Api.prijava(email, lozinka);
       if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); }
@@ -90,27 +85,27 @@ const UI = (() => {
     stanje.postavke = profilOdgovor.postavke || {};
     stanje.kpiDef = profilOdgovor.kpi_definicije || [];
     trenutniPeriod();
-    idi('pocetna');
+    idi(stanje.profil.uloga === 'admin' ? 'admin' : 'pocetna');   // D2: admin ima samo tehničke postavke
   }
 
   /* ---------- OKVIR + NAVIGACIJA ---------- */
   const NAVIGACIJA = [
-    { kod: 'pocetna', t: 'Početna', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'izvjestaj', t: 'Mjesečni izvještaj', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'idss', t: 'IDSS', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'imh', t: 'IMH', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'harmonizacija', t: 'Ukupni status i harmonizacija', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'mentorstvo', t: 'Mentorstvo', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'radionice', t: 'Radionice i razvoj', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'potencijali', t: 'Razvoj potencijala', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'tranzicije', t: 'Tranzicije', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'preporuke', t: 'Preporuke i mjere', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'rizici', t: 'Rizici', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'kalendar', t: 'Kalendar', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'arhiva', t: 'Arhiva izvještaja', uloge: ['lider', 'direktor', 'admin'] },
-    { kod: 'pregledi', t: 'Pregledi 30/90/180', uloge: ['lider', 'direktor', 'admin'] },
+    { kod: 'pocetna', t: 'Početna', uloge: ['lider', 'direktor'] },
+    { kod: 'izvjestaj', t: 'Mjesečni izvještaj', uloge: ['lider', 'direktor'] },
+    { kod: 'idss', t: 'IDSS', uloge: ['lider', 'direktor'] },
+    { kod: 'imh', t: 'IMH', uloge: ['lider', 'direktor'] },
+    { kod: 'harmonizacija', t: 'Ukupni status i harmonizacija', uloge: ['lider', 'direktor'] },
+    { kod: 'mentorstvo', t: 'Mentorstvo', uloge: ['lider', 'direktor'] },
+    { kod: 'radionice', t: 'Radionice i razvoj', uloge: ['lider', 'direktor'] },
+    { kod: 'potencijali', t: 'Razvoj potencijala', uloge: ['lider', 'direktor'] },
+    { kod: 'tranzicije', t: 'Tranzicije', uloge: ['lider', 'direktor'] },
+    { kod: 'preporuke', t: 'Preporuke i mjere', uloge: ['lider', 'direktor'] },
+    { kod: 'rizici', t: 'Rizici', uloge: ['lider', 'direktor'] },
+    { kod: 'kalendar', t: 'Kalendar', uloge: ['lider', 'direktor'] },
+    { kod: 'arhiva', t: 'Arhiva izvještaja', uloge: ['lider', 'direktor'] },
+    { kod: 'pregledi', t: 'Pregledi 30/90/180', uloge: ['lider', 'direktor'] },
     { kod: 'admin', t: 'Administracija', uloge: ['admin', 'lider'] }
-  ];
+  ];   // D2 (05.12.2026.): admin vidi samo administraciju (tehničke postavke), ne izvještaje ni registre
   function okvir() {
     const nav = el('nav', { klasa: 'nav', 'aria-label': 'Glavna navigacija' },
       el('div', { klasa: 'nav-u' },
@@ -133,6 +128,8 @@ const UI = (() => {
     );
   }
   function idi(kabinet) {
+    // ekran koji uloga ne smije vidjeti (npr. admin, odluka D2) vodi na zadani ekran uloge
+    if (!NAVIGACIJA.some(n => n.kod === kabinet && n.uloge.includes(stanje.profil.uloga))) kabinet = stanje.profil.uloga === 'admin' ? 'admin' : 'pocetna';
     stanje.kabinet = kabinet;
     okvir();
     const glavni = document.getElementById('glavni');
@@ -140,7 +137,9 @@ const UI = (() => {
       harmonizacija: Moduli.ekranHarmonizacija, mentorstvo: Moduli.ekranMentorstvo, radionice: Moduli.ekranRadionice,
       potencijali: Moduli.ekranPotencijali, tranzicije: Moduli.ekranTranzicije, preporuke: Moduli.ekranPreporuke,
       rizici: Moduli.ekranRizici, kalendar: ekranKalendar, arhiva: ekranArhiva, pregledi: Moduli.ekranPregledi, admin: ekranAdmin };
-    Promise.resolve(ekrani[kabinet](glavni)).catch(g => { glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
+    Promise.resolve(ekrani[kabinet](glavni)).catch(g => {
+      if (g && g.kod === 'SESIJA_ISTEKLA') { Api.odjava(); ekranPrijava(g.poruka); return; }
+      glavni.replaceChildren(el('div', { klasa: 'poruka greska', tekst: (g && g.poruka) || 'Došlo je do greške pri učitavanju ekrana.' })); });
   }
 
   /* ---------- POČETNA ---------- */
@@ -150,9 +149,9 @@ const UI = (() => {
     if (!r.ok) throw r;
     const d = r.podaci;
     const statusIzv = d.izvjestaj ? L.STATUS_IZV[d.izvjestaj.status] : null;
-    const dana = danaDo(d.rok_podnosenja);
+    const dana = L.danaDo(d.rok_podnosenja);   // revizija 05.12.2026. (PV-09): ranije ReferenceError, početna se nije prikazivala
     const kpi = d.kpi || { stavke: [], ukupno: null, kritican_propust: false, prag_zeleno: 80, prag_zuto: 50 };
-    const sp = statusProcenta(kpi.ukupno, kpi.prag_zeleno, kpi.prag_zuto);
+    const sp = L.statusProcenta(kpi.ukupno, kpi.prag_zeleno, kpi.prag_zuto);
 
     const kpiKartice = el('div', { klasa: 'mreza dva' },
       el('div', { klasa: 'kpi-kartica' },
@@ -244,7 +243,6 @@ const UI = (() => {
     const rok = L.rokPodnosenja(g, m, stanje.postavke.rok_dan_sljedeceg_mjeseca || 5, neradni);
     const dani = [];
     for (let i = 0; i < 42; i++) { const d = new Date(pocetak); d.setDate(pocetak.getDate() + i); dani.push(d); }
-    function poDatumu(datum) { return L.iso(noviDatum(datum)) === L.iso(noviDatum(datum)); }
     const celije = dani.map(d => {
       const di = L.iso(d);
       const uMjesecu = d.getMonth() === m - 1;

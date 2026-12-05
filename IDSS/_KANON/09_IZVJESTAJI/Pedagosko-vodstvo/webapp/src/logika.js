@@ -171,64 +171,22 @@ const L = (() => {
   /* ---------- Klijentska validacija predaje (server validira opet) ---------- */
   function nedostajuObavezna(sadrzaj) {
     const f = [];
-    if (!sadrzaj || !sadrzaj.B || !(sadrzaj.B.sazetak || '').trim()) f.push('B: Sažetak mjeseca');
-    if (!sadrzaj || !sadrzaj.N || !(sadrzaj.N.opca_procjena || '').trim()) f.push('N: Opća procjena');
-    if (!sadrzaj || !sadrzaj.N || !(sadrzaj.N.fokus_narednog || '').trim()) f.push('N: Fokus narednog mjeseca');
-    if (!sadrzaj || !Array.isArray(sadrzaj.E) || sadrzaj.E.length === 0) f.push('E: Harmonizacija (najmanje jedan analitički red)');
+    // Ista pravila kao server (lider.idss_pv_validiraj, revizija 05.12.2026.): obavezna polja obrasca B, E i N.
+    const tekst = (c, k) => String((sadrzaj && sadrzaj[c] && sadrzaj[c][k]) || '').trim();
+    if (!tekst('B', 'postignuca')) f.push('B: Najvažnija realizovana postignuća');
+    if (!tekst('B', 'prioriteti')) f.push('B: Prioriteti za naredni mjesec');
+    const redovi = sadrzaj && Array.isArray(sadrzaj.E) ? sadrzaj.E : [];
+    if (!redovi.some(r => r && typeof r === 'object' && Object.values(r).some(v => String(v ?? '').trim())))
+      f.push('E: Harmonizacija (najmanje jedan popunjen analitički red)');
+    if (!tekst('N', 'opca_procjena')) f.push('N: Opća procjena');
+    if (!tekst('N', 'fokus_narednog')) f.push('N: Fokus narednog mjeseca');
     return f;
-  }
-
-  /* ---------- Demo podaci (sintetički, nikad stvarni) ---------- */
-  function demoPodaci() {
-    const sada = new Date(); const godina = sada.getFullYear(); const mjesec = sada.getMonth() + 1;
-    return {
-      aktivnosti: [
-        { id: 'a1', godina, mjesec, ustanova: 'IDSS', vrsta: 'OPAZANJE', planirano: false, naslov: 'Opažanje nastave matematike, VII razred', opis: 'Organizacija razreda i motivacija.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-08`, dokaz: 'Zapis opažanja u planu rada', kpi_kod: 'OPAZANJE' },
-        { id: 'a2', godina, mjesec, ustanova: 'IDSS', vrsta: 'KONSULTACIJA', planirano: false, naslov: 'Konsultacija: diferencijacija zadatka', opis: 'Dogovoreni koraci za tri nastavnika.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-12`, dokaz: 'Zapis konsultacije', kpi_kod: 'KONSULTACIJE' },
-        { id: 'a3', godina, mjesec, ustanova: 'IMH', vrsta: 'OPAZANJE', planirano: false, naslov: 'Posmatranje odgojnog rada — praktični život', opis: 'Interakcija odgajatelj–dijete, samostalnost.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-06`, dokaz: 'Zapis posmatranja', kpi_kod: 'OPAZANJE' },
-        { id: 'a4', godina, mjesec, ustanova: 'IMH', vrsta: 'PREVENTIVA', planirano: false, naslov: 'Razvojna aktivnost: emocionalna regulacija', opis: 'Grupna aktivnost u dva odjeljenja.', datum: `${godina}-${String(mjesec).padStart(2,'0')}-15`, dokaz: 'Plan i kratka evaluacija', kpi_kod: 'PREVENTIVNE' },
-        { id: 'a5', godina, mjesec, ustanova: 'IDSS', vrsta: 'RODITELJI', planirano: true, naslov: 'Plan: roditeljska konsultacija — tranzicija devetaša', opis: '', datum: `${godina}-${String(mjesec).padStart(2,'0')}-22`, dokaz: '', kpi_kod: 'RODITELJSKE_KONSULTACIJE' }
-      ],
-      kpi_rezultati: [
-        { id: 'k1', kod: 'OPAZANJE', ustanova: 'IDSS', godina, mjesec, stvarno: 4, znak: 'OK', dokaz: 'Registar aktivnosti', razlog: '', korektivna_mjera: '', odgovorna: '', rok: null, kritican_propust: false },
-        { id: 'k2', kod: 'OPAZANJE', ustanova: 'IMH', godina, mjesec, stvarno: 3, znak: 'OK', dokaz: 'Registar aktivnosti', razlog: 'Jedno opažanje premješteno zbog adaptacije grupe', korektivna_mjera: 'Nadoknada u narednoj sedmici', odgovorna: 'Amina Habul', rok: null, kritican_propust: false },
-        { id: 'k3', kod: 'MENTORSKE_SESIJE', ustanova: 'IDSS', godina, mjesec, stvarno: 4, znak: 'OK', dokaz: 'Registar mentorskih sesija', razlog: '', korektivna_mjera: '', odgovorna: '', rok: null, kritican_propust: false },
-        { id: 'k4', kod: 'PREPORUKE_STATUS', ustanova: 'ZAJEDNICKO', godina, mjesec, stvarno: 85, znak: 'OK', dokaz: 'Registar preporuka', razlog: '', korektivna_mjera: '', odgovorna: '', rok: null, kritican_propust: false },
-        { id: 'k5', kod: 'RADIONICA_STRUCNO', ustanova: 'IMH', godina, mjesec, stvarno: null, znak: 'MISSING_DATA', dokaz: '', razlog: 'Radionica zakazana za kraj mjeseca', korektivna_mjera: '', odgovorna: 'Amina Habul', rok: null, kritican_propust: false }
-      ],
-      mentorske_sesije: [
-        { id: 'm1', osoba: 'ADNANA_AGIC', ustanova: 'IDSS', datum: `${godina}-${String(mjesec).padStart(2,'0')}-03`, trajanje_min: 60, tema: 'Plan mjesečnih prioriteta', cilj: 'Dva razvojna cilja', dogovoreni_koraci: 'Pripremiti opažanja za VII razred', rok_koraka: `${godina}-${String(mjesec).padStart(2,'0')}-18`, naredni_termin: `${godina}-${String(mjesec).padStart(2,'0')}-10`, opazanja: '' },
-        { id: 'm2', osoba: 'AMINA_HRUSTEMOVIC', ustanova: 'IMH', datum: `${godina}-${String(mjesec).padStart(2,'0')}-05`, trajanje_min: 60, tema: 'Adaptacija nove grupe', cilj: 'Rutine i emocionalna sigurnost', dogovoreni_koraci: 'Uvesti vizuelni raspored dana', rok_koraka: `${godina}-${String(mjesec).padStart(2,'0')}-20`, naredni_termin: `${godina}-${String(mjesec).padStart(2,'0')}-12`, opazanja: '' }
-      ],
-      radionice: [
-        { id: 'r1', ustanova: 'IDSS', ciljna_grupa: 'STRUCNO_OSOBLJE', tema: 'Pozitivna disciplina i upravljanje razredom', cilj: 'Primijeniti tri tehnike u nastavi', datum: `${godina}-${String(mjesec).padStart(2,'0')}-14`, evaluacija: 'Visoka korisnost (evaluacioni listići)', primjena: 'Provjera kroz opažanja u narednom mjesecu' }
-      ],
-      potencijali: [
-        { id: 'p1', ustanova: 'IMH', oznaka: 'IMH-2027-03', domen: 'Jezik i komunikacija', izvori: 'Posmatranje (2×), portfolio radova, razgovor s odgajateljicom', glas_djeteta: 'Bira jezičke aktivnosti u slobodnom radu', cilj: 'Obogaćivanje jezičkih aktivnosti', plan_obogacivanja: 'Dvojezični projekat priča', odgovorna: 'Odgajateljica + Amina Habul', pocetak: `${godina}-${String(mjesec).padStart(2,'0')}-02`, pregled: `${godina}-${String((mjesec % 12) + 1).padStart(2,'0')}-02`, status: 'PRIMJENA', dobrobit: 'Visok angažman' }
-      ],
-      tranzicije_koraci: [
-        { id: 't1', tranzicija: 'IX_SREDNJA', godina, naziv: 'Samoprocjena interesa — svi učenici IX razreda', datum_plan: `${godina}-${String(mjesec).padStart(2,'0')}-10`, datum_real: `${godina}-${String(mjesec).padStart(2,'0')}-09`, status: 'REALIZOVANO', dokaz: 'Individualni profili interesa', napomena: '' },
-        { id: 't2', tranzicija: 'IMH_PREDSKOLSKA', godina, naziv: 'Zajednička aktivnost s predškolskom grupom IDSS-a', datum_plan: `${godina}-${String(mjesec).padStart(2,'0')}-25`, datum_real: null, status: 'U_TOKU', dokaz: '', napomena: '' },
-        { id: 't3', tranzicija: 'PRED_SKOSKA_I_RAZRED', godina, naziv: 'Posjeta učionici prvog razreda', datum_plan: `${godina}-${String(mjesec).padStart(2,'0')}-18`, datum_real: null, status: 'PLANIRANO', dokaz: '', napomena: '' }
-      ],
-      preporuke: [
-        { id: 'pr1', ustanova: 'IDSS', oblast: 'Organizacija razreda', izvor_fakat: 'Opažanje nastave 08.; tri učenika bez radnih materijala na početku časa', opis_potrebe: 'Uspostaviti početnu rutinu časa', prioritet: 'SREDNJI', mjera: 'Dogovor s nastavnikom o početnoj rutini + opažanje provjere', odgovorna: 'Amina Habul + nastavnik', rok: `${godina}-${String(mjesec).padStart(2,'0')}-28`, status: 'U_TOKU', dokaz: '', razlog_statusa: '', datum_zatvaranja: null },
-        { id: 'pr2', ustanova: 'ZAJEDNICKO', oblast: 'Harmonizacija', izvor_fakat: 'Različiti obrasci dokumentovanja opažanja u IDSS i IMH', opis_potrebe: 'Jedinstven minimalni standard zapisa opažanja', prioritet: 'VISOK', mjera: 'Izraditi zajednički minimalni standard (plan harmonizacije, do 60. dana)', odgovorna: 'Amina Habul', rok: null, status: 'CEKA_ODLUKU', dokaz: '', razlog_statusa: 'Potrebno odobrenje uprave za standard', datum_zatvaranja: null }
-      ],
-      rizici: [
-        { id: 'ri1', ustanova: 'IDSS', kategorija: 'PRIORITETNO', opis: 'Vršnjački sukob u razredu VI — uočeno tokom opažanja', datum_uocen: `${godina}-${String(mjesec).padStart(2,'0')}-08`, status: 'U_POSTUPANJU', odgovorna: 'Amina Habul', sljedeci_korak: 'Razgovori i preventivna aktivnost', rok: `${godina}-${String(mjesec).padStart(2,'0')}-20`, protokol_ref: 'Postupak prevencije nasilja' },
-        { id: 'ri2', ustanova: 'IMH', kategorija: 'RUTINSKO', opis: 'Dijete s težom adaptacijom — individualna podrška', datum_uocen: `${godina}-${String(mjesec).padStart(2,'0')}-05`, status: 'U_POSTUPANJU', odgovorna: 'Odgajateljice + Amina Habul', sljedeci_korak: 'Individualni plan podrške', rok: null, protokol_ref: '' }
-      ],
-      pregledi: [],
-      neradni_dani: [],
-      izvjestaji: {}
-    };
   }
 
   return {
     ULOGE, USTANOVE, USTANOVAX, STATUS_IZV, STATUS_PREP, KATEGORIJA_RIZIKA, OSOBE, TRANZICIJE,
     VRSTE_AKTIVNOSTI, MJESECI, SEKCIJE, HARMONIZACIJA_POLJA, HARMONIZACIJA_NAZIVI,
     noviDatum, iso, danOdmora, jeNeradni, prviRadni, rokPodnosenja, danaDo, prikazDatum,
-    statusProcenta, znakTekst, nedostajuObavezna, demoPodaci
+    statusProcenta, znakTekst, nedostajuObavezna
   };
 })();

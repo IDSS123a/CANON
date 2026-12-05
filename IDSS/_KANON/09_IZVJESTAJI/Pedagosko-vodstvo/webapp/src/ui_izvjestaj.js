@@ -22,7 +22,7 @@
     kpiRez = r.kpi || [];
     aktivnosti = r.aktivnosti || [];
     if (!izv.sadrzaj) izv.sadrzaj = {};
-    if (!izv.sadrzaj.E) izv.sadrzaj.E = (izv.sadrzaj.E === null ? [] : izv.sadrzaj.E);
+    if (!Array.isArray(izv.sadrzaj.E)) izv.sadrzaj.E = [];   // revizija 05.12.2026. (PV-09): ranije se dodani analitički redovi nisu čuvali
     okvirPoruka = E('div');
 
     glavni.replaceChildren(
@@ -35,14 +35,14 @@
       akcije(),
       vracenBlok(),
       direktorBlok(),
-      ...L.SEKCIJE.map(sekcija(sekcijaBlok)),
+      ...L.SEKCIJE.map(sek => sekcija(sek)()),   // revizija 05.12.2026. (PV-09): ranije ReferenceError (sekcijaBlok)
       harmonizacijaBlok(),
       kpiBlok(),
       snimciBlok()
     );
   }
 
-  function mozeUredjivati() { return izv.status === 'nacrt' || izv.status === 'vracen'; }
+  function mozeUredjivati() { return (izv.status === 'nacrt' || izv.status === 'vracen') && UI.stanje.profil.uloga === 'lider'; }
   function jeDirektor() { return UI.stanje.profil.uloga === 'direktor'; }
 
   function osnovniPodaci() {
@@ -70,7 +70,7 @@
       dugmad.push(E('button', { klasa: 'dugme crveno', tekst: 'Vrati na doradu', onclick: vrati }));
       dugmad.push(E('button', { klasa: 'dugme', tekst: 'Odobri', onclick: () => odobri() }));
     }
-    if ((jeDirektor() || UI.stanje.profil.uloga === 'admin') && izv.status === 'odobren') {
+    if (jeDirektor() && izv.status === 'odobren') {
       dugmad.push(E('button', { klasa: 'dugme zuto', tekst: 'Zaključaj period', onclick: zakljucaj }));
     }
     dugmad.push(E('button', { klasa: 'dugme sporedno', tekst: 'Štampa / PDF', onclick: () => window.print() }));
@@ -227,28 +227,29 @@
     const f = L.nedostajuObavezna(izv.sadrzaj);
     if (f.length) { porukaUI('greska', 'Obavezna polja: ' + f.join('; ')); return; }
     const r = await Api.podnesi(UI.stanje.godina, UI.stanje.mjesec, izv.revizija, zahtjev());
-    if (r.ok) { porukaUI('uspjeh', r.poruka + (r.na_vrijeme === false ? ' — POSLIJE roka.' : '')); osvjezi(); }
+    if (r.ok) osvjezi('uspjeh', r.poruka + (r.na_vrijeme === false ? ' — POSLIJE roka.' : ''));
     else if (r.kod === 'VALIDACIJA' && r.polja) porukaUI('greska', r.poruka + ' (' + r.polja.join('; ') + ')');
     else porukaUI('greska', r.poruka);
   }
   async function vrati() {
     const napomena = (document.getElementById('dir-napomena') || {}).value || '';
     const r = await Api.vrati(UI.stanje.godina, UI.stanje.mjesec, napomena);
-    if (r.ok) { porukaUI('uspjeh', r.poruka); osvjezi(); } else porukaUI('greska', r.poruka);
+    if (r.ok) osvjezi('uspjeh', r.poruka); else porukaUI('greska', r.poruka);
   }
   async function odobri() {
     const ocjenaRaw = (document.getElementById('dir-ocjena') || {}).value;
     const ocjena = ocjenaRaw ? Number(ocjenaRaw) : null;
     const r = await Api.odobri(UI.stanje.godina, UI.stanje.mjesec, ocjena);
-    if (r.ok) { porukaUI('uspjeh', r.poruka); osvjezi(); } else porukaUI('greska', r.poruka);
+    if (r.ok) osvjezi('uspjeh', r.poruka); else porukaUI('greska', r.poruka);
   }
   async function zakljucaj() {
     if (!confirm('Zaključati period? Zaključani period se ne mijenja bez ovlaštenog postupka.')) return;
     const r = await Api.zakljucaj(UI.stanje.godina, UI.stanje.mjesec);
-    if (r.ok) { porukaUI('uspjeh', r.poruka); osvjezi(); } else porukaUI('greska', r.poruka);
+    if (r.ok) osvjezi('uspjeh', r.poruka); else porukaUI('greska', r.poruka);
   }
   function porukaUI(tip, tekst) { UI.poruka(okvirPoruka, tip, tekst); }
-  async function osvjezi() { const glavni = document.getElementById('glavni'); await ekranIzvjestaj(glavni); }
+  /* revizija 05.12.2026.: poruka o uspjehu se prikazuje NAKON ponovnog iscrtavanja (ranije je odmah nestajala) */
+  async function osvjezi(tip, tekst) { const glavni = document.getElementById('glavni'); await ekranIzvjestaj(glavni); if (tekst) porukaUI(tip, tekst); }
 
   UI.ekranIzvjestaj = ekranIzvjestaj;
 })();

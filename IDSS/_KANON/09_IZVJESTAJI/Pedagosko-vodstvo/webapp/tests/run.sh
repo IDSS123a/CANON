@@ -1,85 +1,52 @@
 #!/usr/bin/env bash
-# Test runner for the Pedagosko vodstvo web app.
-# Usage: tests/run.sh
+# Testovi aplikacije Pedagoško vodstvo (revizija 05.12.2026.; radi na Linuxu i u Git Bashu na Windowsu).
+# Upotreba: tests/run.sh
 #
-# Layers:
-#   1. Static: node --check on all src/*.js, build.py, optional pglast SQL parse.
-#   2. SQL assertions (10_tok.sql, 20_kpi.sql): run against a Postgres/Supabase
-#      instance with the schema from supabase/ALL_001-003.sql applied.
-#      Requires DATABASE_URL (libpq connection string). Skipped when unset.
-#   3. Browser e2e (e2e/smoke.py): requires Playwright + Chromium. Skipped when
-#      unavailable. Marked NOT RUN in M06 QA report for the sandbox.
-set -u
+# Slojevi:
+#   1. Statika: node --check za src/*.js; build u privremenu datoteku i poređenje s index.html.
+#   2. Baza (lokalni PostgreSQL, SAMO sintetički podaci; baza se pravi iznova):
+#        10_tok.sql, 20_kpi.sql (psql), 30_tok.py (tok izvještaja), 40_napad.py (prava i napadi).
+#      Postavke: PSQL=<putanja do psql>, PGHOST, PGPORT, PGUSER, PGPASSWORD (zadano 'pg'), PV_TEST_DB (zadano pv_test).
+#   3. Preglednik: tests/e2e/tok.py (Playwright + Chromium) nad istom lokalnom bazom.
+#   PYTHON=<putanja do pythona> bira interpreter (zadano python3, pa python).
+#   Preskače se samo sloj čiji alat nije instaliran (ispisuje NOT RUN).
+set -u -o pipefail
 cd "$(dirname "$0")/.."
+PY="${PYTHON:-$(command -v python3 || command -v python)}"   # PYTHON=<putanja> ako je Playwright u drugom Pythonu
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8 PGCLIENTENCODING=UTF8 PGPASSWORD="${PGPASSWORD:-pg}"
+PSQL="${PSQL:-psql}"; export PSQL
 fail=0
 step() { printf '\n== %s ==\n' "$1"; }
 
-step "Static: JS syntax"
+step "Statika: sintaksa JS"
 for f in src/*.js; do
   node --check "$f" && echo "OK   $f" || { echo "FAIL $f"; fail=1; }
 done
 
-step "Static: build index.html"
-# UPOZORENJE: build bez --url/--kljuc ugrađuje praznu konfiguraciju i smije se
-# pisati samo u privremeni fajl — nikad direktno u index.html (DEC-27).
-if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_KEY:-}" ]; then
-  python3 build.py --url "$SUPABASE_URL" --kljuc "$SUPABASE_KEY" || fail=1
-else
-  python3 build.py --out /tmp/pv_build_check.html && echo "OK   build check (privremeni fajl — index.html netaknut)" || fail=1
-fi
+step "Statika: index.html odgovara izvornom kodu (src/ + build.py)"
+TMPB="$("$PY" -c 'import tempfile,os;print(os.path.join(tempfile.gettempdir(),"pv_build_check.html"))')"
+"$PY" build.py --out "$TMPB" >/dev/null && cmp -s "$TMPB" index.html && echo "OK   index.html je aktuelan" \
+  || { echo "FAIL index.html nije sastavljen iz trenutnog src/ (pokrenite: python build.py)"; fail=1; }
 
-step "Static: SQL parse (pglast, if installed)"
-if python3 -c "import pglast" 2>/dev/null; then
-  for f in supabase/001_osnova.sql supabase/002_rpc.sql supabase/003_sigurnost.sql supabase/004_public_rpc.sql supabase/ALL_001-004.sql; do
-    python3 - "$f" <<'PY' || fail=1
-import sys
-from pglast import parse_sql
-f = sys.argv[1]
-n = len(parse_sql(open(f, encoding="utf-8").read()))
-print(f"OK   {f} ({n} statements)")
-PY
-  done
-else
-  echo "SKIP pglast not installed (pip install pglast)"
-fi
-
-step "SQL assertions"
-if [ -n "${DATABASE_URL:-}" ]; then
+step "Baza: SQL i Python testovi"
+if "$PSQL" --version >/dev/null 2>&1; then
+  "$PY" -c "import sys; sys.path.insert(0,'tests'); import lib; lib.reset()" || fail=1
   for f in tests/10_tok.sql tests/20_kpi.sql; do
-    echo "-- $f"
-    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f" || fail=1
+    "$PSQL" -X -q -At -h "${PGHOST:-localhost}" -p "${PGPORT:-5432}" -U "${PGUSER:-postgres}" -d "${PV_TEST_DB:-pv_test}" \
+      -v ON_ERROR_STOP=1 -f "$f" | tail -1 || { echo "FAIL $f"; fail=1; }
   done
+  "$PY" tests/30_tok.py || fail=1
+  "$PY" tests/40_napad.py || fail=1
 else
-  echo "NOT RUN  DATABASE_URL not set. Apply supabase/ALL_001-004.sql, then:"
-  echo "         DATABASE_URL='postgresql://...' tests/run.sh"
+  echo "NOT RUN  psql nije dostupan (postavite PSQL=<putanja do psql> i podatke o lokalnoj bazi)"
 fi
 
-step "Render e2e (jsdom, clean context)"
-if node -e "require('/tmp/node_modules/jsdom')" 2>/dev/null || node -e "require('jsdom')" 2>/dev/null; then
-  NODE_PATH=/tmp/node_modules node tests/e2e/render.mjs || fail=1
+step "Preglednik (Playwright, lokalna baza)"
+if "$PY" -c "import playwright" 2>/dev/null && "$PSQL" --version >/dev/null 2>&1; then
+  "$PY" tests/e2e/tok.py || fail=1
 else
-  echo "NOT RUN  jsdom not installed (npm install jsdom)"
+  echo "NOT RUN  Playwright ili psql nisu instalirani (pip install playwright && playwright install chromium)"
 fi
 
-step "Router e2e (jsdom, all 15 screens)"
-if node -e "require('/tmp/node_modules/jsdom')" 2>/dev/null || node -e "require('jsdom')" 2>/dev/null; then
-  NODE_PATH=/tmp/node_modules node tests/e2e/router.mjs || fail=1
-else
-  echo "NOT RUN  jsdom not installed (npm install jsdom)"
-fi
-
-step "Browser e2e (Playwright)"
-if python3 -c "import playwright" 2>/dev/null; then
-  if python3 tests/e2e/smoke.py 2>/tmp/pv_smoke_err.txt; then
-    :
-  elif grep -qiE "TargetClosedError|shared librar|Playwright was just installed|Executable doesn't exist" /tmp/pv_smoke_err.txt; then
-    echo "NOT RUN  Chromium se ne može pokrenuti u ovom okruženju (nedostaju sistemske biblioteke)"
-  else
-    echo "FAIL  tests/e2e/smoke.py"; tail -20 /tmp/pv_smoke_err.txt; fail=1
-  fi
-else
-  echo "NOT RUN  Playwright not installed (pip install playwright && playwright install chromium)"
-fi
-
-printf '\n== RESULT: %s ==\n' "$([ "$fail" -eq 0 ] && echo PASS || echo FAIL)"
+printf '\n== REZULTAT: %s ==\n' "$([ "$fail" -eq 0 ] && echo PASS || echo FAIL)"
 exit "$fail"
