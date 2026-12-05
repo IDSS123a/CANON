@@ -57,8 +57,11 @@ with sync_playwright() as p:
             and pg.locator('main.prijava img[alt=IDSS]').count() == 1
             and pg.locator('main.prijava .podnaslov').text_content() == 'Mjesečni izvještaj pedagoškog vodstva za direktora škole',
             'prijava: logo, naslov i podnaslov kao Pedagog/Psiholog')
-    t.check(pg.locator('main.prijava .karton-lidera').count() == 0 and pg.locator('main.prijava form .polje').count() == 2,
-            'prijava: samo e-pošta i lozinka, bez dodatnih kartica (kao Pedagog/Psiholog)')
+    t.check(pg.locator('.karton-lidera').count() == 0 and pg.locator('main.prijava form .polje').count() == 2
+            and pg.locator('main.prijava > *').count() == 4,
+            'prijava: logo, naslov, podnaslov i forma — bez dodatnih informacija')
+    av = pg.evaluate("getComputedStyle(document.querySelector('main.prijava'), '::before').backgroundImage")
+    t.check(av.count('url(') == 1 and 'image/webp' in av, 'prijava: avatar lidera (Amina), ne avatar iz aplikacije Pedagog', av[:60])
     pg.fill('#p-email', 'lider@primjer.invalid'); pg.fill('#p-loz', 'pogresna-lozinka'); pg.click('#p-dugme')
     pg.wait_for_selector('#p-poruka .greska-okvir'); pg.wait_for_timeout(6500)
     t.check('Neispravna e-pošta ili lozinka' in pg.locator('#p-poruka').text_content() and pg.locator('#p-dugme').is_enabled()
@@ -66,7 +69,6 @@ with sync_playwright() as p:
             'prijava: pogrešna lozinka — poruka ostaje vidljiva, dugme ponovo aktivno', pg.locator('#p-poruka').text_content())
     prijava(pg, 'lider@primjer.invalid'); pg.wait_for_selector('text=Ukupna realizacija')
     t.check(pg.title() == 'Početna · IDSS Pedagoško vodstvo', 'nakon prijave: naslov kartice', pg.title())
-    t.check(pg.locator('main .karton-lidera').count() == 1, 'kartica lidera je na početnoj (samo za prijavljene)')
     pg.reload(); pg.wait_for_selector('text=Ukupna realizacija', timeout=15000)
     t.check(pg.locator('#p-email').count() == 0, 'osvježavanje stranice (F5) ne odjavljuje korisnika')
     t.check(pg.locator('nav.nav a').count() == 15, 'lider: 15 stavki navigacije', pg.locator('nav.nav a').count())

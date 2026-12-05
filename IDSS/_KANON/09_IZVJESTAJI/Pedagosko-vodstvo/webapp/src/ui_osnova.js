@@ -46,7 +46,7 @@ const UI = (() => {
   /* ---------- PRIJAVA ---------- */
   /* Revizija 05.12.2026.: prijava istog oblika i ponašanja kao u aplikacijama Pedagog i Psiholog
      (logo, naslov „IDSS …“, podnaslov, e-pošta i lozinka; trajna poruka o grešci; dugme se
-     zaključava tokom prijave; prijava preživljava osvježavanje; kartica lidera je premještena na Početnu). */
+     zaključava tokom prijave; prijava preživljava osvježavanje; avatar lidera Amine Rizvan Habul, bez dodatne kartice). */
   const NASLOV = 'IDSS Pedagoško vodstvo';
   function ekranPrijava(greska) {
     document.title = 'Prijava · ' + NASLOV;
@@ -189,15 +189,6 @@ const UI = (() => {
         el('h1', { tekst: `Početna — ${L.MJESECI[stanje.mjesec - 1]} ${stanje.godina}` }),
         odabirPerioda(() => idi('pocetna'))
       ),
-      // kartica lidera (premještena s ekrana prijave 05.12.2026., da prijava bude ista kao u Pedagogu i Psihologu)
-      el('div', { klasa: 'karton-lidera' },
-        el('img', { src: PROFIL_LIDER.foto, alt: PROFIL_LIDER.ime, width: '84', height: '84' }),
-        el('div', {},
-          el('b', { tekst: PROFIL_LIDER.ime }),
-          el('span', { tekst: PROFIL_LIDER.titula }),
-          el('span', { tekst: PROFIL_LIDER.funkcija }),
-          el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
-          el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
       upozorenja,
       el('div', { klasa: 'panel' },
         el('h2', { tekst: 'Mjesečni izvještaj' }),
