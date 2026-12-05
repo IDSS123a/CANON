@@ -42,7 +42,7 @@
     );
   }
 
-  function mozeUredjivati() { return (izv.status === 'nacrt' || izv.status === 'vracen') && UI.stanje.profil.uloga === 'lider'; }
+  function mozeUredjivati() { return (izv.status === 'nacrt' || izv.status === 'vracen') && ['lider', 'direktor'].includes(UI.stanje.profil.uloga); }   // 006: direktor ima sva prava
   function jeDirektor() { return UI.stanje.profil.uloga === 'direktor'; }
 
   function osnovniPodaci() {
@@ -147,7 +147,7 @@
   /* ---------- KPI tablica ---------- */
   function kpiBlok() {
     const def = UI.stanje.kpiDef;
-    const moze = mozeUredjivati() && UI.stanje.profil.uloga === 'lider';
+    const moze = mozeUredjivati();
     const redovi = def.map(d => {
       const rez = kpiRez.find(k => k.kod === d.kod && k.ustanova === d.ustanova);
       return { d, rez };
@@ -182,7 +182,7 @@
       moze ? E('p', { klasa: 'status-tajma', tekst: 'Promjene se čuvaju odmah (server).' }) : null);
   }
   async function sacuvajKpi(d, rez, promjene) {
-    if (UI.stanje.profil.uloga !== 'lider' || !mozeUredjivati()) return;
+    if (!mozeUredjivati()) return;
     const podatak = Object.assign({
       kod: d.kod, ustanova: d.ustanova,
       godina: UI.stanje.godina, mjesec: UI.stanje.mjesec,

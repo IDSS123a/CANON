@@ -44,43 +44,38 @@ const UI = (() => {
   }
 
   /* ---------- PRIJAVA ---------- */
+  /* Revizija 05.12.2026.: prijava istog oblika i ponašanja kao u aplikacijama Pedagog i Psiholog
+     (logo, naslov „IDSS …“, podnaslov, e-pošta i lozinka; trajna poruka o grešci; dugme se
+     zaključava tokom prijave; prijava preživljava osvježavanje; avatar lidera Amine Rizvan Habul, bez dodatne kartice). */
+  const NASLOV = 'IDSS Pedagoško vodstvo';
   function ekranPrijava(greska) {
-    const greskaOkvir = el('div');
+    document.title = 'Prijava · ' + NASLOV;
+    const email = el('input', { type: 'email', id: 'p-email', required: '', autocomplete: 'username' });
+    const loz = el('input', { type: 'password', id: 'p-loz', required: '', autocomplete: 'current-password' });
+    const porukaOkvir = el('div', { id: 'p-poruka', role: 'alert' });
+    const greskaU = tekst => porukaOkvir.replaceChildren(el('div', { klasa: 'greska-okvir', tekst }));
+    const dugme = el('button', { type: 'submit', klasa: 'dugme zlato', id: 'p-dugme', tekst: 'Prijavi se' });
     const forma = el('form', { onsubmit: async ev => {
-      ev.preventDefault();
-      const email = document.getElementById('prijava-email').value.trim();
-      const lozinka = document.getElementById('prijava-lozinka').value;
-      if (!email || !lozinka) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Unesite e-poštu i lozinku.'); return; }
-      if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); return; }
-      const r = await Api.prijava(email, lozinka);
-      if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); }
-    }},
-      el('div', { klasa: 'polje' }, el('label', { for: 'prijava-email', tekst: 'E-pošta' }), el('input', { id: 'prijava-email', type: 'email', autocomplete: 'username', required: true })),
-      el('div', { klasa: 'polje' }, el('label', { for: 'prijava-lozinka', tekst: 'Lozinka' }), el('input', { id: 'prijava-lozinka', type: 'password', autocomplete: 'current-password', required: true })),
-      greskaOkvir,
-      el('button', { klasa: 'dugme zlato', type: 'submit', tekst: 'Prijavi se' })
-    );
-
-    app().replaceChildren(el('div', { klasa: 'prijava-omot' },
-      el('div', { klasa: 'prijava' },
-        el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', onerror: e => { e.target.style.display = 'none'; } }),
-        el('h1', { tekst: 'Pedagoško vodstvo · IDSS i IMH' }),
-        el('p', { klasa: 'podnaslov', tekst: 'Mjesečno izvještavanje i praćenje pedagoškog statusa', style: 'text-align:center' }),
-        el('div', { klasa: 'karton-lidera' },
-          el('img', { src: PROFIL_LIDER.foto, alt: PROFIL_LIDER.ime, width: '84', height: '84' }),
-          el('div', {},
-            el('b', { tekst: PROFIL_LIDER.ime }),
-            el('span', { tekst: PROFIL_LIDER.titula }),
-            el('span', { tekst: PROFIL_LIDER.funkcija }),
-            el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
-            el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
-        forma
-    )));
-    if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); }
-    if (greska) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', greska); }
+        ev.preventDefault(); porukaOkvir.replaceChildren();
+        if (!Api.konfigurisano()) { greskaU('Aplikacija nije podešena: nedostaje adresa projekta ili javni ključ.'); return; }
+        dugme.disabled = true; dugme.textContent = 'Prijava…';
+        const r = await Api.prijava(email.value.trim(), loz.value);
+        dugme.disabled = false; dugme.textContent = 'Prijavi se';
+        if (!r.ok) { greskaU(r.poruka); return; }
+        pokreni();
+      } },
+      el('div', { klasa: 'polje' }, el('label', { for: 'p-email', tekst: 'E-pošta' }), email),
+      el('div', { klasa: 'polje' }, el('label', { for: 'p-loz', tekst: 'Lozinka' }), loz),
+      porukaOkvir, dugme);
+    app().replaceChildren(el('div', { klasa: 'prijava-omot' }, el('main', { klasa: 'prijava' },
+      el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', onerror: e => { e.target.style.display = 'none'; } }),
+      el('h1', { tekst: NASLOV }),
+      el('p', { klasa: 'podnaslov', style: 'margin-bottom:1rem', tekst: 'Mjesečni izvještaj pedagoškog vodstva za direktora škole' }),
+      forma)));
+    if (greska) greskaU(greska);
   }
 
-  async function nakonPrijave(profilOdgovor) {
+  function nakonPrijave(profilOdgovor) {
     stanje.profil = profilOdgovor.profil;
     stanje.postavke = profilOdgovor.postavke || {};
     stanje.kpiDef = profilOdgovor.kpi_definicije || [];
@@ -104,8 +99,8 @@ const UI = (() => {
     { kod: 'kalendar', t: 'Kalendar', uloge: ['lider', 'direktor'] },
     { kod: 'arhiva', t: 'Arhiva izvještaja', uloge: ['lider', 'direktor'] },
     { kod: 'pregledi', t: 'Pregledi 30/90/180', uloge: ['lider', 'direktor'] },
-    { kod: 'admin', t: 'Administracija', uloge: ['admin', 'lider'] }
-  ];   // D2 (05.12.2026.): admin vidi samo administraciju (tehničke postavke), ne izvještaje ni registre
+    { kod: 'admin', t: 'Administracija', uloge: ['admin', 'lider', 'direktor'] }
+  ];   // direktor (direktor@idss.ba) vidi sve ekrane i ima sva prava (odluka 05.12.2026., 006); zasebna uloga admin: samo administracija (D2)
   function okvir() {
     const nav = el('nav', { klasa: 'nav', 'aria-label': 'Glavna navigacija' },
       el('div', { klasa: 'nav-u' },
@@ -131,6 +126,8 @@ const UI = (() => {
     // ekran koji uloga ne smije vidjeti (npr. admin, odluka D2) vodi na zadani ekran uloge
     if (!NAVIGACIJA.some(n => n.kod === kabinet && n.uloge.includes(stanje.profil.uloga))) kabinet = stanje.profil.uloga === 'admin' ? 'admin' : 'pocetna';
     stanje.kabinet = kabinet;
+    const stavka = NAVIGACIJA.find(n => n.kod === kabinet);
+    document.title = (stavka ? stavka.t : 'Početna') + ' · ' + NASLOV;
     okvir();
     const glavni = document.getElementById('glavni');
     const ekrani = { pocetna: ekranPocetna, izvjestaj: UI.ekranIzvjestaj, idss: Moduli.ekranUstanova('IDSS'), imh: Moduli.ekranUstanova('IMH'),
@@ -312,13 +309,29 @@ const UI = (() => {
       el('div', { klasa: 'zaglavlje' }, el('h1', { tekst: 'Administracija' }),
         el('span', { klasa: 'cip sivo', tekst: 'Uloga: ' + uloga })),
       info,
-      uloga === 'admin' ? null : el('div', { klasa: 'upozorenje zuto', tekst: 'Administracijske funkcije dostupne su samo ovlaštenom administratoru.' })
+      ['admin', 'direktor'].includes(uloga) ? null : el('div', { klasa: 'upozorenje zuto', tekst: 'Administracijske funkcije dostupne su samo ovlaštenom administratoru.' })
     );
   }
 
   /* ---------- start ---------- */
-  function pokreni() {
-    ekranPrijava();
+  // Kao Pedagog i Psiholog: postojeća prijava se provjerava („Provjera prijave…“) i preživljava
+  // osvježavanje stranice; račun bez profila dobija ekran „Pristup nije moguć“ s povratkom na prijavu.
+  async function pokreni() {
+    if (!Api.konfigurisano()) { ekranPrijava(); return; }
+    app().replaceChildren(el('div', { klasa: 'ucitava', role: 'status' }, el('div', {}, el('div', { klasa: 'vrti', 'aria-hidden': 'true' }), 'Provjera prijave…')));
+    if (!(await Api.obnovi())) { ekranPrijava(); return; }
+    const p = await Api.profil();
+    if (p.kod === 'SESIJA_ISTEKLA') { Api.odjava(); ekranPrijava(p.poruka); return; }
+    if (!p.ok) {
+      document.title = 'Prijava · ' + NASLOV;
+      app().replaceChildren(el('div', { klasa: 'prijava-omot' }, el('main', { klasa: 'prijava' },
+        el('h1', { tekst: 'Pristup nije moguć' }),
+        el('div', { klasa: 'greska-okvir', role: 'alert', tekst: p.poruka }),
+        p.kod === 'NEOVLASTEN' ? el('p', { tekst: 'Obratite se upravi škole da Vam otvori pristup.' }) : null,
+        el('button', { type: 'button', klasa: 'dugme sekund', tekst: 'Nazad na prijavu', onclick: () => { Api.odjava(); ekranPrijava(); } }))));
+      return;
+    }
+    nakonPrijave(p);
   }
 
   return { pokreni, idi, ekranPrijava, stanje, el, cip, poruka, odabirPerioda, trenutniPeriod };

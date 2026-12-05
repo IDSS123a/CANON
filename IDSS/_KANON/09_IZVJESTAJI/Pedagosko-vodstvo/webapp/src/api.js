@@ -74,8 +74,17 @@ const Api = (() => {
 
   return {
     konfigurisano,
+    /* Prijava preživljava osvježavanje stranice (kao Pedagog i Psiholog): sesija iz sessionStorage. */
+    async obnovi() {
+      let s = null; try { s = SS && SS.getItem(KLJUC_SESIJE); } catch (e) { s = null; }
+      if (!s) return false;
+      try { sesija = JSON.parse(s); } catch (e) { sesija = null; return false; }
+      if (!sesija || !sesija.access) { sesija = null; return false; }
+      if (sesija.istice < Date.now() + 5000) return obnoviToken();
+      return true;
+    },
     async prijava(email, lozinka) {
-      if (!konfigurisano()) return { ok: false, kod: 'KONFIG', poruka: 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).' };
+      if (!konfigurisano()) return { ok: false, kod: 'KONFIG', poruka: 'Aplikacija nije podešena: nedostaje adresa projekta ili javni ključ.' };
       const r = await http('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password: lozinka }) }, true);
       if (!r) return MREZA;
       if (r.status === 400 && r.tijelo && /invalid/i.test(r.tijelo.error_description || r.tijelo.msg || ''))
@@ -83,7 +92,7 @@ const Api = (() => {
       if (r.status !== 200 || !r.tijelo || !r.tijelo.access_token)
         return { ok: false, kod: 'PRIJAVA', poruka: (r.tijelo && (r.tijelo.error_description || r.tijelo.msg)) || 'Prijava nije uspjela.' };
       spremiSesiju(r.tijelo);
-      return this.profil();
+      return { ok: true };
     },
     async profil() { return rpc('idss_pv_profil'); },
     async pocetna(g, m) { return rpc('idss_pv_pocetna', { p_godina: g, p_mjesec: m }); },

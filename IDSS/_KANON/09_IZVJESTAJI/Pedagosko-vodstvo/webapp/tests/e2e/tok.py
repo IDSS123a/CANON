@@ -21,7 +21,7 @@ ANON = 'Bearer eyJ'   # javni ključ počinje ovako; RPC se nikad ne smije slati
 
 
 def prijava(pg, em):
-    pg.fill('#prijava-email', em); pg.fill('#prijava-lozinka', okvir.LOZINKA); pg.click('button.dugme.zlato')
+    pg.fill('#p-email', em); pg.fill('#p-loz', okvir.LOZINKA); pg.click('button.dugme.zlato')
 
 
 def period(pg, g, m):
@@ -49,9 +49,28 @@ def svi_ekrani(pg, ko):
 
 with sync_playwright() as p:
     br, ctx, pg, greske = okvir.pokreni(p)
-    pg.goto(PAGE); pg.wait_for_selector('#prijava-email')
+    pg.goto(PAGE); pg.wait_for_selector('#p-email')
     t.check('demo' not in pg.inner_text('#aplikacija').lower(), 'prijava: bez demo režima')
+    # ---------- prijava istog oblika kao Pedagog i Psiholog (05.12.2026.) ----------
+    t.check(pg.title() == 'Prijava · IDSS Pedagoško vodstvo', 'prijava: naslov kartice', pg.title())
+    t.check(pg.locator('main.prijava h1').text_content() == 'IDSS Pedagoško vodstvo'
+            and pg.locator('main.prijava img[alt=IDSS]').count() == 1
+            and pg.locator('main.prijava .podnaslov').text_content() == 'Mjesečni izvještaj pedagoškog vodstva za direktora škole',
+            'prijava: logo, naslov i podnaslov kao Pedagog/Psiholog')
+    t.check(pg.locator('.karton-lidera').count() == 0 and pg.locator('main.prijava form .polje').count() == 2
+            and pg.locator('main.prijava > *').count() == 4,
+            'prijava: logo, naslov, podnaslov i forma — bez dodatnih informacija')
+    av = pg.evaluate("getComputedStyle(document.querySelector('main.prijava'), '::before').backgroundImage")
+    t.check(av.count('url(') == 1 and 'image/webp' in av, 'prijava: avatar lidera (Amina), ne avatar iz aplikacije Pedagog', av[:60])
+    pg.fill('#p-email', 'lider@primjer.invalid'); pg.fill('#p-loz', 'pogresna-lozinka'); pg.click('#p-dugme')
+    pg.wait_for_selector('#p-poruka .greska-okvir'); pg.wait_for_timeout(6500)
+    t.check('Neispravna e-pošta ili lozinka' in pg.locator('#p-poruka').text_content() and pg.locator('#p-dugme').is_enabled()
+            and pg.locator('#p-dugme').text_content() == 'Prijavi se',
+            'prijava: pogrešna lozinka — poruka ostaje vidljiva, dugme ponovo aktivno', pg.locator('#p-poruka').text_content())
     prijava(pg, 'lider@primjer.invalid'); pg.wait_for_selector('text=Ukupna realizacija')
+    t.check(pg.title() == 'Početna · IDSS Pedagoško vodstvo', 'nakon prijave: naslov kartice', pg.title())
+    pg.reload(); pg.wait_for_selector('text=Ukupna realizacija', timeout=15000)
+    t.check(pg.locator('#p-email').count() == 0, 'osvježavanje stranice (F5) ne odjavljuje korisnika')
     t.check(pg.locator('nav.nav a').count() == 15, 'lider: 15 stavki navigacije', pg.locator('nav.nav a').count())
     svi_ekrani(pg, 'lider')
 
@@ -84,14 +103,14 @@ with sync_playwright() as p:
     ucinak = pg.locator('td.ucinak').all_inner_texts()
     t.check('50 %' in ucinak and '100 %' in ucinak and '—' in ucinak, 'stavke: 50 %, 100 %, N/A bez procenta', ucinak)
     okvir.slika(pg, OUT + '/02_pocetna_kpi.png', full_page=True)
-    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#prijava-email')
+    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#p-email')
     t.check(pg.evaluate("sessionStorage.getItem('pv_sesija')") is None, 'odjava briše sesiju')
 
     # ---------- direktor: vraćanje, odobrenje, zaključavanje ----------
     prijava(pg, 'direktor@primjer.invalid'); pg.wait_for_selector('text=Ukupna realizacija')
     nav(pg, 'Mjesečni izvještaj'); pg.wait_for_selector('h1:has-text("Mjesečni izvještaj")')
     t.check(pg.locator('h1:has-text("januar 2027")').count() == 1, 'direktor: isti period ostaje odabran')
-    t.check(pg.locator('button:text-is("Sačuvaj nacrt")').count() == 0, 'direktor: nema uređivanja izvještaja')
+    t.check(pg.locator('button:text-is("Sačuvaj nacrt")').count() == 0, 'direktor: podnesen izvještaj se ne uređuje (čeka odluku)')
     pg.fill('#dir-napomena', 'Dopunite cjelinu E rokovima.'); pg.click('button:text-is("Vrati na doradu")'); pg.wait_for_timeout(1500)
     t.check(sql("select status from lider.izvjestaji where godina = 2027 and mjesec = 1") == 'vracen', 'direktor vraća na doradu kroz stranicu')
     iz = rpc(LI, 'idss_pv_izvjestaj', p_godina=2027, p_mjesec=1)[0]['izvjestaj']
@@ -103,9 +122,10 @@ with sync_playwright() as p:
     pg.click('button:text-is("Zaključaj period")'); pg.wait_for_timeout(1500)
     t.check(sql("select status from lider.izvjestaji where godina = 2027 and mjesec = 1") == 'zakljucan', 'direktor zaključava period')
     okvir.slika(pg, OUT + '/03_direktor_zakljucano.png', full_page=True)
-    t.check(pg.locator('nav.nav a').count() == 14, 'direktor: 14 stavki navigacije (bez administracije)', pg.locator('nav.nav a').count())
+    t.check(pg.locator('nav.nav a').count() == 15, 'direktor: svih 15 stavki navigacije (sva prava, 006)', pg.locator('nav.nav a').count())
+    nav(pg, 'Mentorstvo'); t.check(pg.locator('button:text-is("Dodaj zapis")').count() == 1, 'direktor: može dodavati zapise u registre')
     svi_ekrani(pg, 'direktor')
-    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#prijava-email')
+    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#p-email')
 
     # ---------- admin (D2): samo administracija ----------
     prijava(pg, 'admin@primjer.invalid'); pg.wait_for_selector('h1:text-is("Administracija")')
@@ -113,21 +133,21 @@ with sync_playwright() as p:
     t.check(stavke == ['Administracija'], 'admin: navigacija samo „Administracija“', stavke)
     t.check(not [z for z in okvir.ZAHTJEVI if z[1].endswith(okvir.KORISNICI['admin@primjer.invalid']) and z[0] not in ('idss_pv_profil',)],
             'admin: stranica ne traži izvještaje ni registre')
-    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#prijava-email')
+    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#p-email')
 
     # ---------- sesija (PV-04) ----------
     okvir.TRAJANJE['lider@primjer.invalid'] = 20   # svaki poziv traži osvježavanje prijave (< 30 s)
     prijava(pg, 'lider@primjer.invalid'); pg.wait_for_selector('text=Ukupna realizacija')
     ctx.route(okvir.URL + '/auth/v1/token?grant_type=refresh_token', lambda r: r.abort())
     nav(pg, 'Rizici'); pg.wait_for_timeout(800)
-    t.check('Nema veze' in pg.inner_text('main') and pg.evaluate("!!sessionStorage.getItem('pv_sesija')") and pg.locator('#prijava-email').count() == 0,
+    t.check('Nema veze' in pg.inner_text('main') and pg.evaluate("!!sessionStorage.getItem('pv_sesija')") and pg.locator('#p-email').count() == 0,
             'prekid mreže pri osvježavanju: poruka o mreži, korisnik ostaje prijavljen', pg.inner_text('main')[:200])
     ctx.unroute(okvir.URL + '/auth/v1/token?grant_type=refresh_token')
     nav(pg, 'Rizici'); pg.wait_for_timeout(800)
     t.check(pg.locator('.poruka.greska').count() == 0 and pg.locator('h1').count() >= 1, 'nakon povratka mreže rad se nastavlja bez nove prijave', pg.inner_text('main')[:200])
     okvir.TRAJANJE.pop('lider@primjer.invalid')
     # istekla prijava (server odbija osvježavanje): povratak na prijavu s porukom
-    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#prijava-email')
+    pg.click('button:text-is("Odjava")'); pg.wait_for_selector('#p-email')
     prijava(pg, 'lider@primjer.invalid'); pg.wait_for_selector('text=Ukupna realizacija')
     ctx.route(okvir.URL + '/auth/v1/token?grant_type=refresh_token', lambda r: r.fulfill(status=400, headers={'access-control-allow-origin': '*'}, content_type='application/json', body='{"error":"invalid_grant"}'))
     n401 = {'n': 0}
@@ -135,7 +155,7 @@ with sync_playwright() as p:
         n401['n'] += 1
         return route.fulfill(status=401, headers={'access-control-allow-origin': '*'}, content_type='application/json', body='{"code":"PGRST301","message":"JWT expired"}')
     ctx.route(okvir.URL + '/rest/v1/rpc/idss_pv_registar', jwt_istekao)
-    nav(pg, 'Preporuke i mjere'); pg.wait_for_selector('#prijava-email', timeout=5000)
+    nav(pg, 'Preporuke i mjere'); pg.wait_for_selector('#p-email', timeout=5000)
     t.check('Sesija je istekla' in pg.inner_text('#aplikacija') and pg.evaluate("sessionStorage.getItem('pv_sesija')") is None and n401['n'] == 1,
             'istekla prijava: jedan pokušaj osvježavanja, zatim prijava s porukom', n401)
     t.check(not [z for z in okvir.ZAHTJEVI if z[1].startswith(ANON)], 'nijedan RPC poziv nije poslan s javnim ključem', [z for z in okvir.ZAHTJEVI if z[1].startswith(ANON)][:3])
