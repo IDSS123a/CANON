@@ -589,8 +589,6 @@ td.ucinak{font-variant-numeric:tabular-nums;font-weight:700}
 .karton-lidera img{border-radius:50%;border:2px solid var(--svijetloplava);object-fit:cover;flex:0 0 auto}
 .karton-lidera b{display:block;font-size:1rem}
 .karton-lidera span{display:block;font-size:.83rem;color:var(--ink2)}
-.prijava h1{margin-bottom:.15rem}
-.prijava .podnaslov{margin-bottom:1rem}
-.prijava .karton-lidera{margin:.2rem 0 1rem}
+.karton-lidera{margin:0 0 1rem}
 @media (max-width:640px){.kal-mreza{gap:.25rem}.kal-dan{min-height:64px;padding:.2rem;font-size:.72rem}}
 @media print{.traka,.nav,.zaglavlje .dugmad,.dugme,.mali-dugme,.poruka{display:none!important}body{background:#fff;color:#000}.panel,.kpi-kartica{box-shadow:none;border:1px solid #999;break-inside:avoid}.panel h2,.panel,.kpi-kartica,.kal-dan,.stavka,.tabela th,.tabela td,.podnaslov,.cip,.upozorenje,.poruka,.karton-lidera,.izmjenjivo,.kpi-kartica .v{color:#000!important;background:#fff!important}}

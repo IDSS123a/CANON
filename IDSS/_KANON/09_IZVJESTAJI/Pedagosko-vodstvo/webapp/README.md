@@ -17,14 +17,14 @@ Izvorni mandati: `ACA_MANDATE_AMINA_HABUL_PEDAGOSKO_LIDERSTVO_WEB_APP_v1.0.0.md`
 | Uloga | Pristup |
 |---|---|
 | `lider` (Amina Habul) | Unos i uređivanje aktivnosti, KPI podataka, mentorskih sesija, radionica, potencijala, tranzicija, preporuka i rizika; mjesečni izvještaj (nacrt → predaja); arhiva |
-| `direktor` | Pregled izvještaja i pokazatelja, vraćanje na doradu s napomenom, odobravanje i zaključavanje perioda |
-| `admin` | Samo tehnička administracija (prikaz postavki); **nema pristup izvještajima, KPI-jevima ni registrima** (odluka direktora D2, DEC-31). Postavke, profili i neradni dani mijenjaju se u SQL Editoru. |
+| `direktor` | **Sva prava i svi uvidi** (odluka direktora 05.12.2026., DEC-35, `006_direktor_sva_prava.sql`): svi ekrani uključujući Administraciju; uređivanje i predaja izvještaja; upis u sve registre i brisanje bilo kojeg zapisa; vraćanje na doradu, odobravanje i zaključavanje perioda. Sve radnje se bilježe u revizorskom tragu |
+| `admin` | Samo tehnička administracija (prikaz postavki); **nema pristup izvještajima, KPI-jevima ni registrima** (odluka direktora D2, DEC-31). Administrator sistema je direktor (`direktor@idss.ba`); zasebni nalog s ulogom `admin` se trenutno ne koristi. Postavke, profili i neradni dani mijenjaju se u SQL Editoru. |
 
 ## Postavljanje Supabase-a (jednokratno)
 
-1. Supabase Dashboard → **SQL Editor** → nova baza: pokrenite `supabase/ALL_001-005.sql` (ili 001–005 redom). Skripte se mogu ponavljati.
-   - Postojeća baza (001–004 već primijenjene): pokrenite samo `supabase/005_sigurnost_kpi.sql` (mijenja samo funkcije i prava, ne podatke). Povrat: `supabase/005_povrat.sql`.
-   - Zbirne datoteke `ALL_001-005.sql` i `005_povrat.sql` se ne uređuju ručno: `python supabase/sastavi.py`.
+1. Supabase Dashboard → **SQL Editor** → nova baza: pokrenite `supabase/ALL_001-006.sql` (ili 001–006 redom). Skripte se mogu ponavljati.
+   - Postojeća baza: redom samo migracije koje nedostaju — `005_sigurnost_kpi.sql` (povrat `005_povrat.sql`), `006_direktor_sva_prava.sql` (povrat `006_povrat.sql`). Mijenjaju samo funkcije i prava, ne podatke.
+   - Zbirne datoteke `ALL_001-006.sql` i `005_povrat.sql` se ne uređuju ručno: `python supabase/sastavi.py`.
    - Javne RPC ulazne tačke `public.idss_pv_*` (obrazac Psiholog) — šemu `lider` **ne treba** dodavati u *Data API → Exposed schemas* (DEC-28); ako je dodana, može se ukloniti, jer je ionako zatvorena (DEC-30).
 2. **Authentication → Users → Add user**: kreirajte račune za lidera i direktora (e-pošta + lozinka):
    - `amina.habul@outlook.com` (lider — Amina Rizvan Habul),
@@ -65,7 +65,7 @@ Svi testovi rade nad **lokalnom** PostgreSQL bazom sa **sintetičkim** podacima 
 
 ```bash
 python build.py                          # sastavlja index.html iz src/ (LF krajevi redova i na Windowsu)
-python supabase/sastavi.py               # sastavlja ALL_001-005.sql i 005_povrat.sql
+python supabase/sastavi.py               # sastavlja ALL_001-006.sql i 005_povrat.sql
 PSQL=<putanja do psql> PGHOST=127.0.0.1 PGPORT=5432 bash tests/run.sh   # sve provjere
 ```
 

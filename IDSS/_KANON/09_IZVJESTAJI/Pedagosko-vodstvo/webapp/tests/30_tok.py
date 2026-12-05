@@ -131,4 +131,22 @@ r = r_(LI, 'idss_pv_registar_upis', p_tabela='kpi_rezultati', p_podatak=J({'kod'
 k = r_(LI, 'idss_pv_pocetna', p_godina=2027, p_mjesec=2)['podaci']['kpi']
 t.check(k['ukupno'] == 83, 'premašen cilj (8 od 4) podiže ukupno, ne spušta ga', k.get('ukupno'))
 
+# ---------- direktor: sva prava (odluka 05.12.2026., 006) ----------
+b = r_(LI, 'idss_pv_registar_upis', p_tabela='aktivnosti', p_podatak=J({'godina': 2027, 'mjesec': 3, 'ustanova': 'IMH', 'naslov': 'Liderova sintetička aktivnost'}))
+d = r_(DI, 'idss_pv_registar_upis', p_tabela='aktivnosti', p_podatak=J({'godina': 2027, 'mjesec': 3, 'ustanova': 'IDSS', 'naslov': 'Direktorova sintetička aktivnost'}))
+t.check(d.get('ok') and d.get('id'), 'direktor upisuje u registar', d)
+t.check(r_(DI, 'idss_pv_registar_upis', p_tabela='rizici', p_podatak=J({'opis': 'Direktorov sintetički rizik', 'kategorija': 'PRIORITETNO'})).get('ok'), 'direktor upisuje rizik')
+t.check(r_(LI, 'idss_pv_registar_brisi', p_tabela='aktivnosti', p_id=d['id'], p_razlog='Lider pokušava obrisati tuđi zapis').get('kod') == 'NE_POSTOJI', 'lider i dalje briše samo svoje zapise')
+t.check(r_(DI, 'idss_pv_registar_brisi', p_tabela='aktivnosti', p_id=b['id'], p_razlog='Direktor briše liderov zapis').get('ok'), 'direktor briše bilo koji zapis (uz razlog)')
+t.check(sql(f"select count(*) from lider.revizorski_trag where akcija = 'BRISANJE' and aktor_id = '{DI}'") == '1', 'direktorovo brisanje je u revizorskom tragu s njegovim identitetom')
+GD, MD = 2027, 4
+n = r_(DI, 'idss_pv_spremi_nacrt', p_godina=GD, p_mjesec=MD, p_sadrzaj=J(potpun_sadrzaj()), p_revizija=None, p_zahtjev=str(uuid.uuid4()))
+t.check(n.get('ok') and n['revizija'] == 1, 'direktor sprema nacrt izvještaja', n)
+p_ = r_(DI, 'idss_pv_podnesi', p_godina=GD, p_mjesec=MD, p_revizija=1, p_zahtjev=str(uuid.uuid4()))
+t.check(p_.get('ok') and p_.get('ciklus') == 1, 'direktor podnosi izvještaj', p_)
+t.check(sql(f"select count(*) from lider.revizorski_trag where akcija = 'PODNESENO' and aktor_id = '{DI}'") == '1', 'direktorova predaja je u revizorskom tragu')
+t.check(r_(DI, 'idss_pv_odobri', p_godina=GD, p_mjesec=MD, p_ocjena=9).get('ok') and r_(DI, 'idss_pv_zakljucaj', p_godina=GD, p_mjesec=MD).get('ok'),
+        'direktor odobrava i zaključava')
+t.check(r_(LI, 'idss_pv_vrati', p_godina=G, p_mjesec=M, p_napomena='Lider pokušava vratiti').get('kod') == 'NEOVLASTEN', 'lider i dalje ne odobrava, ne vraća i ne zaključava')
+
 sys.exit(1 if t.kraj('30_tok') else 0)

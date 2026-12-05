@@ -7,7 +7,7 @@ const Moduli = (() => {
   'use strict';
   const E = UI.el;
 
-  const mozeUnos = () => UI.stanje.profil.uloga === 'lider';
+  const mozeUnos = () => ['lider', 'direktor'].includes(UI.stanje.profil.uloga);   // 006: direktor ima sva prava
   function izbor(ime, opcije, trenutno, onChange) {
     const s = E('select', { 'aria-label': ime, onchange: ev => onChange(ev.target.value) },
       ...opcije.map(o => E('option', { value: o.k, tekst: o.t })));

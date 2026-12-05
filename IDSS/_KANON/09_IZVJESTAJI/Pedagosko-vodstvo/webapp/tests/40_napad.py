@@ -69,12 +69,13 @@ for tab in REGISTRI:
     t.check(r and r.get('kod') == 'NEOVLASTEN' and 'podaci' not in r, f'admin: registar {tab} zatvoren')
 
 # ---------- 4. zamjena uloga ----------
-for fn, kw in [('idss_pv_spremi_nacrt', dict(p_godina=G, p_mjesec=3, p_sadrzaj=J({}), p_revizija=None, p_zahtjev=None)),
-               ('idss_pv_podnesi', dict(p_godina=G, p_mjesec=M, p_revizija=1, p_zahtjev=None)),
-               ('idss_pv_registar_upis', dict(p_tabela='rizici', p_podatak=J({'opis': 'Direktor upisuje'}))),
-               ('idss_pv_registar_brisi', dict(p_tabela='aktivnosti', p_id=AK['id'], p_razlog='Direktor briše'))]:
+for fn, kw in [('idss_pv_spremi_nacrt', dict(p_godina=G, p_mjesec=3, p_sadrzaj=J([]), p_revizija=None, p_zahtjev=None)),
+               ('idss_pv_podnesi', dict(p_godina=G, p_mjesec=M, p_revizija=999, p_zahtjev=None)),
+               ('idss_pv_registar_upis', dict(p_tabela='nepostojeca', p_podatak=J({'opis': 'Direktor upisuje'}))),
+               ('idss_pv_registar_brisi', dict(p_tabela='aktivnosti', p_id=AK['id'], p_razlog=''))]:
+    # 006 (odluka 05.12.2026.): direktor ima sva prava — provjera uloge prolazi (poziv bez izmjene podataka)
     r, _ = rpc(DI, fn, **kw)
-    t.check(r and r.get('kod') == 'NEOVLASTEN', f'direktor ne smije: {fn}', r)
+    t.check(r and r.get('kod') != 'NEOVLASTEN', f'direktor smije: {fn}', r)
 for fn, kw in [('idss_pv_vrati', dict(p_godina=G, p_mjesec=M, p_napomena='Lider sam sebi vraća')),
                ('idss_pv_odobri', dict(p_godina=G, p_mjesec=M, p_ocjena=10)),
                ('idss_pv_zakljucaj', dict(p_godina=G, p_mjesec=M))]:

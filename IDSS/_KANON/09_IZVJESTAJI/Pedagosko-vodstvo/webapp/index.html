@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-JwlePAuDhYyXXzHUtUsnnrDgxm/yUDovrXHLchTmXA4=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-KB1i8ryA3cmPiE4wlbzcgBXp81PBJvZ6oPZbLkHhtqE='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c/4rvTMMx866ktcp3/V8zuZsE06RSDh/zrTCLY6EuwM=' 'sha256-/cxObxOZdSaCzL2/mwzCndm0wiWnCJSsdknRaYQvf+4=' 'sha256-FBcsSa+B8+JXWeth1G0RB3+nZ8TPE79qCWEccxRaSOU=' 'sha256-KB1i8ryA3cmPiE4wlbzcgBXp81PBJvZ6oPZbLkHhtqE='; style-src 'unsafe-inline'; img-src https://idss.edu.ba data:; connect-src https://mundbastjijqnhpvdtzj.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IDSS Pedagoško vodstvo</title>
 <style>
 
@@ -598,9 +598,7 @@ td.ucinak{font-variant-numeric:tabular-nums;font-weight:700}
 .karton-lidera img{border-radius:50%;border:2px solid var(--svijetloplava);object-fit:cover;flex:0 0 auto}
 .karton-lidera b{display:block;font-size:1rem}
 .karton-lidera span{display:block;font-size:.83rem;color:var(--ink2)}
-.prijava h1{margin-bottom:.15rem}
-.prijava .podnaslov{margin-bottom:1rem}
-.prijava .karton-lidera{margin:.2rem 0 1rem}
+.karton-lidera{margin:0 0 1rem}
 @media (max-width:640px){.kal-mreza{gap:.25rem}.kal-dan{min-height:64px;padding:.2rem;font-size:.72rem}}
 @media print{.traka,.nav,.zaglavlje .dugmad,.dugme,.mali-dugme,.poruka{display:none!important}body{background:#fff;color:#000}.panel,.kpi-kartica{box-shadow:none;border:1px solid #999;break-inside:avoid}.panel h2,.panel,.kpi-kartica,.kal-dan,.stavka,.tabela th,.tabela td,.podnaslov,.cip,.upozorenje,.poruka,.karton-lidera,.izmjenjivo,.kpi-kartica .v{color:#000!important;background:#fff!important}}
 
@@ -893,8 +891,17 @@ const Api = (() => {
 
   return {
     konfigurisano,
+    /* Prijava preživljava osvježavanje stranice (kao Pedagog i Psiholog): sesija iz sessionStorage. */
+    async obnovi() {
+      let s = null; try { s = SS && SS.getItem(KLJUC_SESIJE); } catch (e) { s = null; }
+      if (!s) return false;
+      try { sesija = JSON.parse(s); } catch (e) { sesija = null; return false; }
+      if (!sesija || !sesija.access) { sesija = null; return false; }
+      if (sesija.istice < Date.now() + 5000) return obnoviToken();
+      return true;
+    },
     async prijava(email, lozinka) {
-      if (!konfigurisano()) return { ok: false, kod: 'KONFIG', poruka: 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).' };
+      if (!konfigurisano()) return { ok: false, kod: 'KONFIG', poruka: 'Aplikacija nije podešena: nedostaje adresa projekta ili javni ključ.' };
       const r = await http('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password: lozinka }) }, true);
       if (!r) return MREZA;
       if (r.status === 400 && r.tijelo && /invalid/i.test(r.tijelo.error_description || r.tijelo.msg || ''))
@@ -902,7 +909,7 @@ const Api = (() => {
       if (r.status !== 200 || !r.tijelo || !r.tijelo.access_token)
         return { ok: false, kod: 'PRIJAVA', poruka: (r.tijelo && (r.tijelo.error_description || r.tijelo.msg)) || 'Prijava nije uspjela.' };
       spremiSesiju(r.tijelo);
-      return this.profil();
+      return { ok: true };
     },
     async profil() { return rpc('idss_pv_profil'); },
     async pocetna(g, m) { return rpc('idss_pv_pocetna', { p_godina: g, p_mjesec: m }); },
@@ -965,43 +972,38 @@ const UI = (() => {
   }
 
   /* ---------- PRIJAVA ---------- */
+  /* Revizija 05.12.2026.: prijava istog oblika i ponašanja kao u aplikacijama Pedagog i Psiholog
+     (logo, naslov „IDSS …“, podnaslov, e-pošta i lozinka; trajna poruka o grešci; dugme se
+     zaključava tokom prijave; prijava preživljava osvježavanje; kartica lidera je premještena na Početnu). */
+  const NASLOV = 'IDSS Pedagoško vodstvo';
   function ekranPrijava(greska) {
-    const greskaOkvir = el('div');
+    document.title = 'Prijava · ' + NASLOV;
+    const email = el('input', { type: 'email', id: 'p-email', required: '', autocomplete: 'username' });
+    const loz = el('input', { type: 'password', id: 'p-loz', required: '', autocomplete: 'current-password' });
+    const porukaOkvir = el('div', { id: 'p-poruka', role: 'alert' });
+    const greskaU = tekst => porukaOkvir.replaceChildren(el('div', { klasa: 'greska-okvir', tekst }));
+    const dugme = el('button', { type: 'submit', klasa: 'dugme zlato', id: 'p-dugme', tekst: 'Prijavi se' });
     const forma = el('form', { onsubmit: async ev => {
-      ev.preventDefault();
-      const email = document.getElementById('prijava-email').value.trim();
-      const lozinka = document.getElementById('prijava-lozinka').value;
-      if (!email || !lozinka) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Unesite e-poštu i lozinku.'); return; }
-      if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); return; }
-      const r = await Api.prijava(email, lozinka);
-      if (r.ok) nakonPrijave(r); else { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', r.poruka); }
-    }},
-      el('div', { klasa: 'polje' }, el('label', { for: 'prijava-email', tekst: 'E-pošta' }), el('input', { id: 'prijava-email', type: 'email', autocomplete: 'username', required: true })),
-      el('div', { klasa: 'polje' }, el('label', { for: 'prijava-lozinka', tekst: 'Lozinka' }), el('input', { id: 'prijava-lozinka', type: 'password', autocomplete: 'current-password', required: true })),
-      greskaOkvir,
-      el('button', { klasa: 'dugme zlato', type: 'submit', tekst: 'Prijavi se' })
-    );
-
-    app().replaceChildren(el('div', { klasa: 'prijava-omot' },
-      el('div', { klasa: 'prijava' },
-        el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', onerror: e => { e.target.style.display = 'none'; } }),
-        el('h1', { tekst: 'Pedagoško vodstvo · IDSS i IMH' }),
-        el('p', { klasa: 'podnaslov', tekst: 'Mjesečno izvještavanje i praćenje pedagoškog statusa', style: 'text-align:center' }),
-        el('div', { klasa: 'karton-lidera' },
-          el('img', { src: PROFIL_LIDER.foto, alt: PROFIL_LIDER.ime, width: '84', height: '84' }),
-          el('div', {},
-            el('b', { tekst: PROFIL_LIDER.ime }),
-            el('span', { tekst: PROFIL_LIDER.titula }),
-            el('span', { tekst: PROFIL_LIDER.funkcija }),
-            el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
-            el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
-        forma
-    )));
-    if (!Api.konfigurisano()) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', 'Veza sa serverom nije dostupna. Obratite se administratoru (direktor@idss.ba).'); }
-    if (greska) { greskaOkvir.innerHTML = ''; poruka(greskaOkvir, 'greska', greska); }
+        ev.preventDefault(); porukaOkvir.replaceChildren();
+        if (!Api.konfigurisano()) { greskaU('Aplikacija nije podešena: nedostaje adresa projekta ili javni ključ.'); return; }
+        dugme.disabled = true; dugme.textContent = 'Prijava…';
+        const r = await Api.prijava(email.value.trim(), loz.value);
+        dugme.disabled = false; dugme.textContent = 'Prijavi se';
+        if (!r.ok) { greskaU(r.poruka); return; }
+        pokreni();
+      } },
+      el('div', { klasa: 'polje' }, el('label', { for: 'p-email', tekst: 'E-pošta' }), email),
+      el('div', { klasa: 'polje' }, el('label', { for: 'p-loz', tekst: 'Lozinka' }), loz),
+      porukaOkvir, dugme);
+    app().replaceChildren(el('div', { klasa: 'prijava-omot' }, el('main', { klasa: 'prijava' },
+      el('img', { src: 'https://idss.edu.ba/wp-content/uploads/2024/03/logo_white.png', alt: 'IDSS', onerror: e => { e.target.style.display = 'none'; } }),
+      el('h1', { tekst: NASLOV }),
+      el('p', { klasa: 'podnaslov', style: 'margin-bottom:1rem', tekst: 'Mjesečni izvještaj pedagoškog vodstva za direktora škole' }),
+      forma)));
+    if (greska) greskaU(greska);
   }
 
-  async function nakonPrijave(profilOdgovor) {
+  function nakonPrijave(profilOdgovor) {
     stanje.profil = profilOdgovor.profil;
     stanje.postavke = profilOdgovor.postavke || {};
     stanje.kpiDef = profilOdgovor.kpi_definicije || [];
@@ -1025,8 +1027,8 @@ const UI = (() => {
     { kod: 'kalendar', t: 'Kalendar', uloge: ['lider', 'direktor'] },
     { kod: 'arhiva', t: 'Arhiva izvještaja', uloge: ['lider', 'direktor'] },
     { kod: 'pregledi', t: 'Pregledi 30/90/180', uloge: ['lider', 'direktor'] },
-    { kod: 'admin', t: 'Administracija', uloge: ['admin', 'lider'] }
-  ];   // D2 (05.12.2026.): admin vidi samo administraciju (tehničke postavke), ne izvještaje ni registre
+    { kod: 'admin', t: 'Administracija', uloge: ['admin', 'lider', 'direktor'] }
+  ];   // direktor (direktor@idss.ba) vidi sve ekrane i ima sva prava (odluka 05.12.2026., 006); zasebna uloga admin: samo administracija (D2)
   function okvir() {
     const nav = el('nav', { klasa: 'nav', 'aria-label': 'Glavna navigacija' },
       el('div', { klasa: 'nav-u' },
@@ -1052,6 +1054,8 @@ const UI = (() => {
     // ekran koji uloga ne smije vidjeti (npr. admin, odluka D2) vodi na zadani ekran uloge
     if (!NAVIGACIJA.some(n => n.kod === kabinet && n.uloge.includes(stanje.profil.uloga))) kabinet = stanje.profil.uloga === 'admin' ? 'admin' : 'pocetna';
     stanje.kabinet = kabinet;
+    const stavka = NAVIGACIJA.find(n => n.kod === kabinet);
+    document.title = (stavka ? stavka.t : 'Početna') + ' · ' + NASLOV;
     okvir();
     const glavni = document.getElementById('glavni');
     const ekrani = { pocetna: ekranPocetna, izvjestaj: UI.ekranIzvjestaj, idss: Moduli.ekranUstanova('IDSS'), imh: Moduli.ekranUstanova('IMH'),
@@ -1113,6 +1117,15 @@ const UI = (() => {
         el('h1', { tekst: `Početna — ${L.MJESECI[stanje.mjesec - 1]} ${stanje.godina}` }),
         odabirPerioda(() => idi('pocetna'))
       ),
+      // kartica lidera (premještena s ekrana prijave 05.12.2026., da prijava bude ista kao u Pedagogu i Psihologu)
+      el('div', { klasa: 'karton-lidera' },
+        el('img', { src: PROFIL_LIDER.foto, alt: PROFIL_LIDER.ime, width: '84', height: '84' }),
+        el('div', {},
+          el('b', { tekst: PROFIL_LIDER.ime }),
+          el('span', { tekst: PROFIL_LIDER.titula }),
+          el('span', { tekst: PROFIL_LIDER.funkcija }),
+          el('span', { tekst: 'E-pošta: ' + PROFIL_LIDER.email }),
+          el('span', { tekst: 'Početak mandata: ' + L.prikazDatum(PROFIL_LIDER.datum_pocetka) }))),
       upozorenja,
       el('div', { klasa: 'panel' },
         el('h2', { tekst: 'Mjesečni izvještaj' }),
@@ -1233,13 +1246,29 @@ const UI = (() => {
       el('div', { klasa: 'zaglavlje' }, el('h1', { tekst: 'Administracija' }),
         el('span', { klasa: 'cip sivo', tekst: 'Uloga: ' + uloga })),
       info,
-      uloga === 'admin' ? null : el('div', { klasa: 'upozorenje zuto', tekst: 'Administracijske funkcije dostupne su samo ovlaštenom administratoru.' })
+      ['admin', 'direktor'].includes(uloga) ? null : el('div', { klasa: 'upozorenje zuto', tekst: 'Administracijske funkcije dostupne su samo ovlaštenom administratoru.' })
     );
   }
 
   /* ---------- start ---------- */
-  function pokreni() {
-    ekranPrijava();
+  // Kao Pedagog i Psiholog: postojeća prijava se provjerava („Provjera prijave…“) i preživljava
+  // osvježavanje stranice; račun bez profila dobija ekran „Pristup nije moguć“ s povratkom na prijavu.
+  async function pokreni() {
+    if (!Api.konfigurisano()) { ekranPrijava(); return; }
+    app().replaceChildren(el('div', { klasa: 'ucitava', role: 'status' }, el('div', {}, el('div', { klasa: 'vrti', 'aria-hidden': 'true' }), 'Provjera prijave…')));
+    if (!(await Api.obnovi())) { ekranPrijava(); return; }
+    const p = await Api.profil();
+    if (p.kod === 'SESIJA_ISTEKLA') { Api.odjava(); ekranPrijava(p.poruka); return; }
+    if (!p.ok) {
+      document.title = 'Prijava · ' + NASLOV;
+      app().replaceChildren(el('div', { klasa: 'prijava-omot' }, el('main', { klasa: 'prijava' },
+        el('h1', { tekst: 'Pristup nije moguć' }),
+        el('div', { klasa: 'greska-okvir', role: 'alert', tekst: p.poruka }),
+        p.kod === 'NEOVLASTEN' ? el('p', { tekst: 'Obratite se upravi škole da Vam otvori pristup.' }) : null,
+        el('button', { type: 'button', klasa: 'dugme sekund', tekst: 'Nazad na prijavu', onclick: () => { Api.odjava(); ekranPrijava(); } }))));
+      return;
+    }
+    nakonPrijave(p);
   }
 
   return { pokreni, idi, ekranPrijava, stanje, el, cip, poruka, odabirPerioda, trenutniPeriod };
@@ -1289,7 +1318,7 @@ const UI = (() => {
     );
   }
 
-  function mozeUredjivati() { return (izv.status === 'nacrt' || izv.status === 'vracen') && UI.stanje.profil.uloga === 'lider'; }
+  function mozeUredjivati() { return (izv.status === 'nacrt' || izv.status === 'vracen') && ['lider', 'direktor'].includes(UI.stanje.profil.uloga); }   // 006: direktor ima sva prava
   function jeDirektor() { return UI.stanje.profil.uloga === 'direktor'; }
 
   function osnovniPodaci() {
@@ -1394,7 +1423,7 @@ const UI = (() => {
   /* ---------- KPI tablica ---------- */
   function kpiBlok() {
     const def = UI.stanje.kpiDef;
-    const moze = mozeUredjivati() && UI.stanje.profil.uloga === 'lider';
+    const moze = mozeUredjivati();
     const redovi = def.map(d => {
       const rez = kpiRez.find(k => k.kod === d.kod && k.ustanova === d.ustanova);
       return { d, rez };
@@ -1429,7 +1458,7 @@ const UI = (() => {
       moze ? E('p', { klasa: 'status-tajma', tekst: 'Promjene se čuvaju odmah (server).' }) : null);
   }
   async function sacuvajKpi(d, rez, promjene) {
-    if (UI.stanje.profil.uloga !== 'lider' || !mozeUredjivati()) return;
+    if (!mozeUredjivati()) return;
     const podatak = Object.assign({
       kod: d.kod, ustanova: d.ustanova,
       godina: UI.stanje.godina, mjesec: UI.stanje.mjesec,
@@ -1510,7 +1539,7 @@ const Moduli = (() => {
   'use strict';
   const E = UI.el;
 
-  const mozeUnos = () => UI.stanje.profil.uloga === 'lider';
+  const mozeUnos = () => ['lider', 'direktor'].includes(UI.stanje.profil.uloga);   // 006: direktor ima sva prava
   function izbor(ime, opcije, trenutno, onChange) {
     const s = E('select', { 'aria-label': ime, onchange: ev => onChange(ev.target.value) },
       ...opcije.map(o => E('option', { value: o.k, tekst: o.t })));
